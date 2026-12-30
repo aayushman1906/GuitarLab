@@ -20,6 +20,7 @@ import { OverviewView } from './components/OverviewView';
 import { PracticeView } from './components/PracticeView';
 import { LevelView } from './components/LevelView';
 import { MixUpView } from './components/MixUpView';
+import { SongsView } from './components/SongsView';
 import { GamesView } from './components/GamesView';
 import { ChordPracticeModal } from './components/ChordPracticeModal';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
@@ -273,6 +274,16 @@ export default function App() {
             <li>
               <button
                 type="button"
+                onClick={() => handleNavigate('songs')}
+                className={navLinkClass(activeView === 'songs')}
+              >
+                Songs
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
                 onClick={() => handleNavigate('games')}
                 className={navLinkClass(activeView === 'games')}
               >
@@ -380,6 +391,18 @@ export default function App() {
                     );
                   })}
                 </div>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('songs')}
+                  className={`w-full text-left py-2 text-base font-semibold transition-colors cursor-pointer ${
+                    activeView === 'songs' ? 'text-[#f3c078]' : 'text-[#c6cfc8]'
+                  }`}
+                >
+                  Songs
+                </button>
               </li>
 
               <li>
@@ -497,6 +520,10 @@ export default function App() {
             onChangeSensitivity={setSensitivity}
             onMarkMastered={handleMarkMastered}
           />
+        )}
+
+        {activeView === 'songs' && (
+          <SongsView onPracticeChord={handleOpenPractice} />
         )}
 
         {activeView === 'games' && (
