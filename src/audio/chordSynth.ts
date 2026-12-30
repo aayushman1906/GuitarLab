@@ -61,6 +61,47 @@ function createPluckedBuffer(
   return buffer;
 }
 
+export function playSingleString(stringIndex: number, fret = 0): void {
+  const baseMidi = [40, 45, 50, 55, 59, 64][Math.max(0, Math.min(5, stringIndex))];
+  const midi = baseMidi + fret;
+  const freq = midiToFreq(midi);
+  const ctx = getAudioContext();
+  const now = ctx.currentTime + 0.005;
+
+  const bodyFilter = ctx.createBiquadFilter();
+  bodyFilter.type = 'lowpass';
+  bodyFilter.frequency.setValueAtTime(3200, now);
+  bodyFilter.Q.setValueAtTime(0.6, now);
+
+  const bodyWarmth = ctx.createBiquadFilter();
+  bodyWarmth.type = 'peaking';
+  bodyWarmth.frequency.setValueAtTime(220, now);
+  bodyWarmth.gain.setValueAtTime(3.0, now);
+  bodyWarmth.Q.setValueAtTime(0.9, now);
+
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.28, now);
+
+  bodyWarmth.connect(bodyFilter);
+  bodyFilter.connect(master);
+  master.connect(ctx.destination);
+
+  const decay = stringIndex === 0 ? 0.9968 : stringIndex < 3 ? 0.9955 : 0.9938;
+  const duration = 2.0;
+  const buffer = createPluckedBuffer(ctx, freq, duration, decay);
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+
+  const noteGain = ctx.createGain();
+  noteGain.gain.setValueAtTime(stringIndex === 0 ? 1.05 : 0.88, now);
+
+  src.connect(noteGain);
+  noteGain.connect(bodyWarmth);
+  src.start(now);
+  src.stop(now + duration);
+}
+
 export function playChordPreview(chordName: string): void {
   const chord = CHORD_MAP[chordName];
   if (!chord) return;

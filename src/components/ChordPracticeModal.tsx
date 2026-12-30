@@ -56,7 +56,7 @@ export function ChordPracticeModal({
   const [showMicHint, setShowMicHint] = useState(true);
   const [showDebug, setShowDebug] = useState(false);
   const [chroma, setChroma] = useState<number[]>(EMPTY_CHROMA);
-  const [rms, setRms] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
   const [detectedLive, setDetectedLive] = useState<string | null>(null);
   const [targetSim, setTargetSim] = useState(0);
   const [holdProgress, setHoldProgress] = useState(0);
@@ -74,7 +74,7 @@ export function ChordPracticeModal({
     (chordName: string, confidence: number) => {
       const msg = `Your ${chordName} chord is good!`;
       setFeedback({ type: 'correct', message: msg, confidence });
-      setFlashClass('animate-flash-correct border-[#16a34a]');
+      setFlashClass('animate-flash-correct border-[#2eb872]');
       onMarkMastered(chordName);
       playSuccessChime();
       if (voiceRef.current) speakFeedback(msg);
@@ -86,7 +86,7 @@ export function ChordPracticeModal({
   const triggerIncorrect = useCallback((targetName: string, detected: string, confidence: number) => {
     const msg = `Heard ${detected} — try adjusting for ${targetName}`;
     setFeedback({ type: 'incorrect', message: msg, detected, confidence });
-    setFlashClass('animate-flash-incorrect border-[#dc2626]');
+    setFlashClass('animate-flash-incorrect border-[#e05252]');
     if (voiceRef.current) speakFeedback(`Heard ${detected}. Try adjusting for ${targetName}.`);
     window.setTimeout(() => setFlashClass(''), 550);
   }, []);
@@ -94,7 +94,7 @@ export function ChordPracticeModal({
   const handleFrame = useCallback(
     (frame: DetectionFrame) => {
       setChroma(frame.chroma);
-      setRms(frame.rms);
+      setMicLevel(frame.micLevel);
       setDetectedLive(frame.detectedChord);
       setTargetSim(frame.targetSimilarity);
       setHoldProgress(frame.holdProgress);
@@ -149,7 +149,7 @@ export function ChordPracticeModal({
       detectorRef.current = null;
       setIsListening(false);
       setChroma(EMPTY_CHROMA);
-      setRms(0);
+      setMicLevel(0);
       setHoldProgress(0);
       setDetectedLive(null);
       return;
@@ -187,7 +187,7 @@ export function ChordPracticeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#21130b]/60 backdrop-blur-[3px] overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#070b09]/75 backdrop-blur-[4px] overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -196,22 +196,22 @@ export function ChordPracticeModal({
       aria-label={`Practice ${chord.name} chord`}
     >
       <div
-        className={`relative w-full max-w-3xl rounded-2xl bg-[#fffdf9] border-2 border-[#e3d5c3] shadow-2xl transition-colors my-auto ${flashClass}`}
+        className={`relative w-full max-w-3xl rounded-2xl bg-[#1a2420] border-2 border-[#2b3a33] shadow-2xl transition-colors my-auto ${flashClass}`}
       >
         {/* Top bar */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#ece1d2]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#2b3a33]">
           <div className="flex items-center gap-3 flex-wrap">
             <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${badge.bg} ${badge.text} ${badge.border}`}>
               {chord.level}
             </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#3c2415] leading-none">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#f5f1e8] leading-none">
               {chord.name}
             </h2>
-            <span className="font-mono text-sm font-semibold px-2.5 py-1 rounded-lg bg-[#f4ece0] text-[#3c2415] border border-[#e3d5c3]">
+            <span className="font-mono text-sm font-semibold px-2.5 py-1 rounded-lg bg-[#121916] text-[#f3c078] border border-[#2b3a33]">
               {chord.frets}
             </span>
             {isMastered && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#122a20] text-[#7be4a8] border border-[#2eb872]/50">
                 <Check className="w-3.5 h-3.5 stroke-[2.5]" /> Mastered
               </span>
             )}
@@ -220,7 +220,7 @@ export function ChordPracticeModal({
             type="button"
             onClick={onClose}
             aria-label="Close practice modal"
-            className="p-2 rounded-lg text-[#7a5c46] hover:text-[#3c2415] hover:bg-[#f4ece0] transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-[#c6cfc8] hover:text-[#f5f1e8] hover:bg-[#121916] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -230,23 +230,26 @@ export function ChordPracticeModal({
         <div className="p-5 sm:p-6 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] gap-6 items-start">
             {/* Diagram column */}
-            <div className="flex flex-col items-center rounded-xl bg-[#faf6f0] border border-[#e9dccb] p-4">
+            <div className="flex flex-col items-center rounded-xl bg-[#121916] border border-[#2b3a33] p-4">
               <FretboardSVG chord={chord} size="lg" showFingers showStringNames />
-              <div className="mt-2 flex items-center gap-4 text-[11px] text-[#7a5c46]">
+              <div className="mt-2 flex items-center gap-4 text-[11px] text-[#c6cfc8]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#b45309]" /> Root
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#e09145]" /> Root
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#3c2415]" /> Chord Tone
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#f5f1e8]" /> Chord Tone
                 </span>
                 <span className="font-mono">1–4 = Finger</span>
               </div>
               <button
                 type="button"
-                onClick={() => playChordPreview(chord.name)}
-                className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#f2e7d8] hover:bg-[#e8d9c4] text-[#3c2415] font-semibold text-sm transition-colors cursor-pointer border border-[#decbb3]"
+                onClick={() => {
+                  detectorRef.current?.pauseDetection(1500);
+                  playChordPreview(chord.name);
+                }}
+                className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#23302a] hover:bg-[#2d3e36] text-[#f5f1e8] font-semibold text-sm transition-colors cursor-pointer border border-[#3a4d44]"
               >
-                <Volume2 className="w-4 h-4 text-[#b45309]" />
+                <Volume2 className="w-4 h-4 text-[#f3c078]" />
                 Hear Chord
               </button>
             </div>
@@ -254,9 +257,9 @@ export function ChordPracticeModal({
             {/* Coaching & detection column */}
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium text-[#3c2415]">{chord.soundDescription}</p>
-                <div className="mt-2.5 rounded-xl bg-[#fef8ec] border border-[#f2deb6] p-3.5 text-sm text-[#5c3a23] leading-relaxed">
-                  <span className="font-semibold text-[#92400e] block mb-0.5 text-xs uppercase tracking-wider">
+                <p className="text-sm font-medium text-[#f5f1e8]">{chord.soundDescription}</p>
+                <div className="mt-2.5 rounded-xl bg-[#2b2117]/75 border border-[#6b4a2a] p-3.5 text-sm text-[#e7dfd1] leading-relaxed">
+                  <span className="font-semibold text-[#f3c078] block mb-0.5 text-xs uppercase tracking-wider">
                     Finger Placement Tip
                   </span>
                   {chord.tip}
@@ -268,13 +271,15 @@ export function ChordPracticeModal({
                 <div
                   className={`rounded-xl p-4 border-2 flex items-center gap-3 animate-pop-in ${
                     feedback.type === 'correct'
-                      ? 'bg-[#f0fdf4] border-[#16a34a] text-[#14532d]'
-                      : 'bg-[#fef2f2] border-[#dc2626] text-[#7f1d1d]'
+                      ? 'bg-[#0f2a1f] border-[#2eb872] text-[#b4f2cc]'
+                      : 'bg-[#2f1618] border-[#e05252] text-[#fecaca]'
                   }`}
                 >
                   <div
-                    className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white font-bold ${
-                      feedback.type === 'correct' ? 'bg-[#16a34a]' : 'bg-[#dc2626]'
+                    className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-bold ${
+                      feedback.type === 'correct'
+                        ? 'bg-[#2eb872] text-[#0b1f15]'
+                        : 'bg-[#e05252] text-white'
                     }`}
                   >
                     {feedback.type === 'correct' ? (
@@ -284,8 +289,10 @@ export function ChordPracticeModal({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="font-bold text-base leading-tight">{feedback.message}</p>
-                    <p className="text-xs opacity-80 mt-0.5">
+                    <p className="font-bold text-base leading-tight text-[#f5f1e8]">
+                      {feedback.message}
+                    </p>
+                    <p className="text-xs mt-0.5 opacity-90">
                       Match confidence: {Math.round(feedback.confidence * 100)}%
                       {feedback.type === 'correct' ? ' · Marked as mastered' : ' · Strum clearly and try again'}
                     </p>
@@ -298,10 +305,10 @@ export function ChordPracticeModal({
                 <button
                   type="button"
                   onClick={toggleListening}
-                  className={`flex-1 min-w-[190px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all cursor-pointer shadow-sm ${
+                  className={`flex-1 min-w-[190px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all cursor-pointer shadow-sm ${
                     isListening
-                      ? 'bg-[#dc2626] hover:bg-[#b91c1c] text-white'
-                      : 'bg-[#3c2415] hover:bg-[#52321e] text-[#faf6f0]'
+                      ? 'bg-[#e05252] hover:bg-[#c84343] text-white'
+                      : 'bg-[#e09145] hover:bg-[#f0a458] text-[#14100a]'
                   }`}
                 >
                   {isListening ? (
@@ -321,8 +328,8 @@ export function ChordPracticeModal({
                   onClick={onToggleVoice}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-3 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${
                     voiceEnabled
-                      ? 'bg-[#fef3c7] border-[#f0c778] text-[#92400e]'
-                      : 'bg-[#faf6f0] border-[#e3d5c3] text-[#7a5c46] hover:text-[#3c2415]'
+                      ? 'bg-[#173028] border-[#2f6e59] text-[#64c4a4]'
+                      : 'bg-[#121916] border-[#2b3a33] text-[#c6cfc8] hover:text-[#f5f1e8]'
                   }`}
                   title="Toggle spoken feedback via Web Speech API"
                 >
@@ -333,30 +340,30 @@ export function ChordPracticeModal({
 
               {/* Inline mic instructions */}
               {showMicHint && !isListening && !micError && (
-                <p className="text-xs text-[#7a5c46] leading-relaxed">
+                <p className="text-xs text-[#c6cfc8] leading-relaxed">
                   Click <strong>Start Listening</strong> and allow microphone access in your browser. All audio is processed locally in your browser with the Web Audio API—nothing is uploaded. Hold your strum steadily for ~0.4 seconds to confirm.
                 </p>
               )}
 
               {/* Mic error banner */}
               {micError && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] p-3 text-xs text-[#991b1b]">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2.5 rounded-xl bg-[#2f1618] border border-[#e05252]/60 p-3 text-xs text-[#fecaca]">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#f87171]" />
                   <span>{micError}</span>
                 </div>
               )}
 
               {/* Sensitivity & live status */}
-              <div className="rounded-xl bg-[#faf6f0] border border-[#e3d5c3] p-3.5 space-y-2.5">
+              <div className="rounded-xl bg-[#121916] border border-[#2b3a33] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor="modal-sensitivity"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c3a23]"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e7dfd1]"
                   >
-                    <Sliders className="w-3.5 h-3.5 text-[#b45309]" />
+                    <Sliders className="w-3.5 h-3.5 text-[#f3c078]" />
                     Mic Sensitivity
                   </label>
-                  <span className="font-mono text-xs text-[#7a5c46]">
+                  <span className="font-mono text-xs text-[#c6cfc8]">
                     {Math.round(sensitivity * 100)}%
                   </span>
                 </div>
@@ -368,29 +375,29 @@ export function ChordPracticeModal({
                   step={0.05}
                   value={sensitivity}
                   onChange={(e) => onChangeSensitivity(Number(e.target.value))}
-                  className="warm-slider w-full"
+                  className="studio-slider w-full"
                 />
 
                 {isListening && (
                   <div className="pt-1 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#7a5c46] inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#16a34a] animate-pulse" />
-                        Input level: {Math.min(100, Math.round(rms * 650))}%
+                      <span className="text-[#c6cfc8] inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[#2eb872] animate-pulse" />
+                        Input level: {Math.round(micLevel * 100)}%
                       </span>
-                      <span className="font-mono font-semibold text-[#3c2415]">
+                      <span className="font-mono font-semibold text-[#f5f1e8]">
                         {detectedLive
                           ? `Hearing ${detectedLive} (${Math.round(targetSim * 100)}% fit)`
                           : 'Listening for chord…'}
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-[#e6d9c7] overflow-hidden">
+                    <div className="h-2 rounded-full bg-[#2b3a33] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#b45309] transition-all duration-75"
+                        className="h-full rounded-full bg-[#e09145] transition-all duration-75"
                         style={{ width: `${Math.round(holdProgress * 100)}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-[10px] text-[#8b6f56]">
+                    <div className="flex justify-between text-[10px] text-[#8fa098]">
                       <span>Hold confirmation (~380 ms)</span>
                       <span>{Math.round(holdProgress * 100)}%</span>
                     </div>
@@ -408,12 +415,12 @@ export function ChordPracticeModal({
           </div>
 
           {/* Subtle debug / simulate bar */}
-          <div className="pt-3 border-t border-[#ece1d2] flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-3 border-t border-[#2b3a33] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowDebug((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8b6f56] hover:text-[#3c2415] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8fa098] hover:text-[#f5f1e8] transition-colors cursor-pointer"
               >
                 <Bug className="w-3.5 h-3.5" />
                 {showDebug ? 'Hide Simulate Play' : 'No mic? Simulate Play'}
@@ -423,7 +430,7 @@ export function ChordPracticeModal({
                   <button
                     type="button"
                     onClick={() => triggerCorrect(chord.name, 0.94)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#dcfce7] hover:bg-[#bbf7d0] text-[#15803d] border border-[#86efac] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#0f2a1f] hover:bg-[#194231] text-[#7be4a8] border border-[#2eb872]/60 cursor-pointer transition-colors"
                   >
                     <Sparkles className="w-3 h-3" />
                     Simulate Correct
@@ -431,7 +438,7 @@ export function ChordPracticeModal({
                   <button
                     type="button"
                     onClick={simulateWrong}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#fee2e2] hover:bg-[#fecaca] text-[#b91c1c] border border-[#fca5a5] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#2f1618] hover:bg-[#462124] text-[#fca5a5] border border-[#e05252]/55 cursor-pointer transition-colors"
                   >
                     Simulate Wrong
                   </button>
@@ -445,7 +452,7 @@ export function ChordPracticeModal({
                 type="button"
                 disabled={!prevChord}
                 onClick={() => prevChord && onSelectChord(prevChord)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#e3d5c3] text-[#3c2415] hover:bg-[#f4ece0] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#2b3a33] text-[#f5f1e8] hover:bg-[#121916] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 {prevChord ? prevChord.name : 'Prev'}
@@ -454,7 +461,7 @@ export function ChordPracticeModal({
                 type="button"
                 disabled={!nextChord}
                 onClick={() => nextChord && onSelectChord(nextChord)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#e3d5c3] text-[#3c2415] hover:bg-[#f4ece0] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#2b3a33] text-[#f5f1e8] hover:bg-[#121916] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
                 {nextChord ? nextChord.name : 'Next'}
                 <ChevronRight className="w-3.5 h-3.5" />

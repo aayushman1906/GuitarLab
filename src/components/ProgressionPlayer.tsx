@@ -88,7 +88,7 @@ export function ProgressionPlayer({
   finishedRef.current = finished;
   voiceRef.current = voiceEnabled;
 
-  // Unique chords in this progression for focused detection candidate pool
+  // Unique chords in this progression for focused simulate choices
   const uniqueChords = useMemo(
     () => Array.from(new Set(items.map((i) => i.chord).filter((c) => Boolean(CHORD_MAP[c])))),
     [items]
@@ -174,6 +174,9 @@ export function ProgressionPlayer({
       if (finishedRef.current) return;
       const idx = activeIdxRef.current;
       const total = itemsRef.current.length;
+
+      // Always pause & clear buffer so repeated consecutive chords (e.g. A -> A) never double-fire
+      detectorRef.current?.pauseDetection(700);
 
       setAttempts((a) => a + 1);
       setWrongIndex(null);
@@ -277,24 +280,24 @@ export function ProgressionPlayer({
   const progressPct = items.length > 0 ? Math.round((completedIndices.size / items.length) * 100) : 0;
 
   return (
-    <div className="rounded-2xl bg-[#fffdf9] border border-[#e3d5c3] shadow-sm overflow-hidden">
+    <div className="rounded-2xl bg-[#1a2420] border border-[#2b3a33] shadow-sm overflow-hidden">
       {/* Header & metronome controls */}
-      <div className="p-4 sm:p-5 bg-[#faf4ea] border-b border-[#e8dccb] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-4 sm:p-5 bg-[#141c18] border-b border-[#2b3a33] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h3 className="font-display text-xl font-bold text-[#3c2415]">{title}</h3>
-          {subtitle && <p className="text-sm text-[#7a5c46] mt-0.5">{subtitle}</p>}
+          <h3 className="font-display text-xl font-bold text-[#f5f1e8]">{title}</h3>
+          {subtitle && <p className="text-sm text-[#c6cfc8] mt-0.5">{subtitle}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Metronome box */}
-          <div className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#fffdf9] border border-[#e3d5c3]">
+          <div className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1a2420] border border-[#2b3a33]">
             <button
               type="button"
               onClick={() => setMetronomeOn((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 metronomeOn
-                  ? 'bg-[#b45309] text-white'
-                  : 'bg-[#f4ece0] text-[#3c2415] hover:bg-[#e8dccb]'
+                  ? 'bg-[#e09145] text-[#14100a]'
+                  : 'bg-[#121916] text-[#f5f1e8] hover:bg-[#23302a]'
               }`}
               title="Start/stop metronome"
             >
@@ -310,30 +313,30 @@ export function ProgressionPlayer({
                     className={`w-3.5 h-3.5 rounded-full transition-transform ${
                       isActive
                         ? b === 0
-                          ? 'bg-[#b45309] animate-beat-pulse'
-                          : 'bg-[#3c2415] animate-beat-pulse'
-                        : 'bg-[#e3d5c3]'
+                          ? 'bg-[#f3c078] shadow-[0_0_8px_rgba(243,192,120,0.75)] animate-beat-pulse'
+                          : 'bg-[#64c4a4] animate-beat-pulse'
+                        : 'bg-[#2b3a33]'
                     }`}
                   />
                 );
               })}
             </div>
-            <div className="flex items-center gap-1.5 pl-1 border-l border-[#e3d5c3]">
+            <div className="flex items-center gap-1.5 pl-1 border-l border-[#2b3a33]">
               <button
                 type="button"
                 onClick={() => setBpm((v) => Math.max(40, v - 5))}
-                className="w-6 h-6 rounded-md bg-[#f4ece0] hover:bg-[#e8dccb] text-[#3c2415] font-bold text-xs cursor-pointer"
+                className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold text-xs cursor-pointer"
                 aria-label="Decrease BPM"
               >
                 −
               </button>
-              <span className="font-mono text-xs font-bold text-[#3c2415] w-14 text-center">
+              <span className="font-mono text-xs font-bold text-[#f5f1e8] w-14 text-center">
                 {bpm} BPM
               </span>
               <button
                 type="button"
                 onClick={() => setBpm((v) => Math.min(160, v + 5))}
-                className="w-6 h-6 rounded-md bg-[#f4ece0] hover:bg-[#e8dccb] text-[#3c2415] font-bold text-xs cursor-pointer"
+                className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold text-xs cursor-pointer"
                 aria-label="Increase BPM"
               >
                 +
@@ -342,7 +345,7 @@ export function ProgressionPlayer({
             <button
               type="button"
               onClick={() => setClickAudio((v) => !v)}
-              className="text-[#7a5c46] hover:text-[#3c2415] p-1 cursor-pointer"
+              className="text-[#c6cfc8] hover:text-[#f5f1e8] p-1 cursor-pointer"
               title={clickAudio ? 'Mute metronome click' : 'Unmute metronome click'}
               aria-label="Toggle metronome click sound"
             >
@@ -353,7 +356,7 @@ export function ProgressionPlayer({
           <button
             type="button"
             onClick={resetRun}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#e3d5c3] bg-[#fffdf9] text-[#5c3a23] hover:bg-[#f4ece0] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#2b3a33] bg-[#1a2420] text-[#c6cfc8] hover:bg-[#23302a] hover:text-[#f5f1e8] cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset
@@ -362,10 +365,10 @@ export function ProgressionPlayer({
           <button
             type="button"
             onClick={toggleListening}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-sm ${
               isListening
-                ? 'bg-[#dc2626] hover:bg-[#b91c1c] text-white'
-                : 'bg-[#3c2415] hover:bg-[#52321e] text-[#faf6f0]'
+                ? 'bg-[#e05252] hover:bg-[#c84343] text-white'
+                : 'bg-[#e09145] hover:bg-[#f0a458] text-[#14100a]'
             }`}
           >
             {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -375,9 +378,9 @@ export function ProgressionPlayer({
       </div>
 
       {/* Progress strip */}
-      <div className="h-1.5 bg-[#efe5d7]">
+      <div className="h-1.5 bg-[#121916]">
         <div
-          className="h-full bg-[#16a34a] transition-all duration-300"
+          className="h-full bg-gradient-to-r from-[#e09145] to-[#2eb872] transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>
@@ -385,16 +388,16 @@ export function ProgressionPlayer({
       <div className="p-4 sm:p-5 space-y-4">
         {/* Completion celebration */}
         {finished && (
-          <div className="rounded-2xl bg-[#f0fdf4] border-2 border-[#16a34a] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-pop-in">
+          <div className="rounded-2xl bg-[#0f2a1f] border-2 border-[#2eb872] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-pop-in">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-[#16a34a] text-white flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-full bg-[#2eb872] text-[#0b1f15] flex items-center justify-center shrink-0">
                 <Trophy className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="font-display text-xl font-bold text-[#14532d]">
+                <h4 className="font-display text-xl font-bold text-[#f5f1e8]">
                   Progression Complete!
                 </h4>
-                <p className="text-sm text-[#166534] mt-0.5">
+                <p className="text-sm text-[#b4f2cc] mt-0.5">
                   Accuracy: <strong>{accuracy}%</strong> ({completedIndices.size} chords played ·{' '}
                   {wrongCount} {wrongCount === 1 ? 'retry' : 'retries'})
                 </p>
@@ -403,7 +406,7 @@ export function ProgressionPlayer({
             <button
               type="button"
               onClick={resetRun}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold text-sm cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2eb872] hover:bg-[#38cf82] text-[#0b1f15] font-bold text-sm cursor-pointer shrink-0 transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
               Loop Again
@@ -422,7 +425,7 @@ export function ProgressionPlayer({
 
             return (
               <div key={`${item.chord}-${idx}`} className="flex flex-col shrink-0 snap-center">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9a7b60] h-4 leading-4 pl-1 truncate max-w-[100px]">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#f3c078] h-4 leading-4 pl-1 truncate max-w-[100px]">
                   {showSectionTag ? item.section : ''}
                 </span>
                 <button
@@ -432,23 +435,24 @@ export function ProgressionPlayer({
                   type="button"
                   onClick={() => {
                     if (!finished) setActiveIndex(idx);
+                    detectorRef.current?.pauseDetection(1500);
                     playChordPreview(item.chord);
                   }}
                   className={`relative min-w-[82px] sm:min-w-[92px] px-3 py-3.5 rounded-xl border-2 transition-all text-center cursor-pointer ${
                     isWrong
-                      ? 'bg-[#fef2f2] border-[#dc2626] animate-flash-incorrect'
+                      ? 'bg-[#2f1618] border-[#e05252] animate-flash-incorrect'
                       : isActive
-                      ? 'bg-[#fef8ec] border-[#b45309] shadow-md ring-2 ring-[#b45309]/20 -translate-y-0.5'
+                      ? 'bg-[#2b2117] border-[#e09145] shadow-md ring-2 ring-[#e09145]/35 -translate-y-0.5'
                       : isCompleted
-                      ? 'bg-[#f0fdf4] border-[#16a34a]'
-                      : 'bg-[#faf6f0] border-[#e3d5c3] hover:border-[#c9b296]'
+                      ? 'bg-[#0f2a1f] border-[#2eb872]'
+                      : 'bg-[#121916] border-[#2b3a33] hover:border-[#e09145]/70'
                   }`}
                 >
                   {/* Status badge */}
                   {(isCompleted || isWrong) && (
                     <span
-                      className={`absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center text-white shadow-sm ${
-                        isWrong ? 'bg-[#dc2626]' : 'bg-[#16a34a]'
+                      className={`absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center shadow-sm ${
+                        isWrong ? 'bg-[#e05252] text-white' : 'bg-[#2eb872] text-[#0b1f15]'
                       }`}
                     >
                       {isWrong ? (
@@ -459,14 +463,14 @@ export function ProgressionPlayer({
                     </span>
                   )}
 
-                  <div className="font-display text-lg font-bold text-[#3c2415] leading-tight">
+                  <div className="font-display text-lg font-bold text-[#f5f1e8] leading-tight">
                     {item.chord}
                   </div>
-                  <div className="font-mono text-[10px] text-[#7a5c46] mt-1">
+                  <div className="font-mono text-[10px] text-[#c6cfc8] mt-1">
                     {CHORD_MAP[item.chord]?.frets ?? ''}
                   </div>
                   {item.beats && item.beats !== 4 && (
-                    <span className="mt-1 inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded bg-[#e8dccb] text-[#5c3a23]">
+                    <span className="mt-1 inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded bg-[#23302a] text-[#f3c078]">
                       {item.beats} beats
                     </span>
                   )}
@@ -478,27 +482,30 @@ export function ProgressionPlayer({
 
         {/* Active chord guide + feedback */}
         {!finished && currentChordDef && (
-          <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 items-center rounded-xl bg-[#faf6f0] border border-[#e8dccb] p-4">
+          <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 items-center rounded-xl bg-[#121916] border border-[#2b3a33] p-4">
             <div className="flex items-center gap-4 justify-center md:justify-start">
-              <div className="bg-[#fffdf9] rounded-xl border border-[#e3d5c3] p-2">
+              <div className="bg-[#1a2420] rounded-xl border border-[#2b3a33] p-2">
                 <FretboardSVG chord={currentChordDef} size="sm" showFingers showStringNames />
               </div>
               <div className="min-w-[130px]">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b45309]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#f3c078]">
                   Play Now ({activeIndex + 1}/{items.length})
                 </span>
-                <div className="font-display text-3xl font-bold text-[#3c2415] leading-tight">
+                <div className="font-display text-3xl font-bold text-[#f5f1e8] leading-tight">
                   {currentChordDef.name}
                 </div>
-                <div className="font-mono text-xs font-semibold text-[#7a5c46] mt-0.5">
+                <div className="font-mono text-xs font-semibold text-[#c6cfc8] mt-0.5">
                   {currentChordDef.frets}
                 </div>
                 <button
                   type="button"
-                  onClick={() => playChordPreview(currentChordDef.name)}
-                  className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#efe4d4] hover:bg-[#e4d4be] text-[#3c2415] text-xs font-semibold cursor-pointer"
+                  onClick={() => {
+                    detectorRef.current?.pauseDetection(1500);
+                    playChordPreview(currentChordDef.name);
+                  }}
+                  className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#23302a] hover:bg-[#2d3e36] text-[#f5f1e8] text-xs font-semibold cursor-pointer transition-colors"
                 >
-                  <Volume2 className="w-3.5 h-3.5 text-[#b45309]" />
+                  <Volume2 className="w-3.5 h-3.5 text-[#f3c078]" />
                   Hear {currentChordDef.name}
                 </button>
               </div>
@@ -509,8 +516,8 @@ export function ProgressionPlayer({
                 <div
                   className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                     feedbackMsg.type === 'ok'
-                      ? 'bg-[#f0fdf4] border-[#bbf7d0] text-[#15803d]'
-                      : 'bg-[#fef2f2] border-[#fecaca] text-[#b91c1c]'
+                      ? 'bg-[#0f2a1f] border-[#2eb872]/55 text-[#7be4a8]'
+                      : 'bg-[#2f1618] border-[#e05252]/55 text-[#fca5a5]'
                   }`}
                 >
                   {feedbackMsg.type === 'ok' ? (
@@ -523,24 +530,24 @@ export function ProgressionPlayer({
               )}
 
               {micError && (
-                <div className="flex items-start gap-2 rounded-lg bg-[#fef2f2] border border-[#fecaca] p-2.5 text-xs text-[#991b1b]">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 rounded-lg bg-[#2f1618] border border-[#e05252]/55 p-2.5 text-xs text-[#fecaca]">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#f87171]" />
                   <span>{micError}</span>
                 </div>
               )}
 
               {isListening && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs text-[#7a5c46]">
+                  <div className="flex items-center justify-between text-xs text-[#c6cfc8]">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#16a34a] animate-pulse" />
+                      <span className="w-2 h-2 rounded-full bg-[#2eb872] animate-pulse" />
                       {detectedLive ? `Hearing ${detectedLive}` : 'Listening for strum…'}
                     </span>
                     <span className="font-mono">{Math.round(holdProgress * 100)}% hold</span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-[#e6d9c7] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[#2b3a33] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#b45309] transition-all duration-75"
+                      className="h-full rounded-full bg-[#e09145] transition-all duration-75"
                       style={{ width: `${Math.round(holdProgress * 100)}%` }}
                     />
                   </div>
@@ -562,7 +569,7 @@ export function ProgressionPlayer({
             <button
               type="button"
               onClick={() => setShowDebug((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8b6f56] hover:text-[#3c2415] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8fa098] hover:text-[#f5f1e8] cursor-pointer transition-colors"
             >
               <Bug className="w-3.5 h-3.5" />
               {showDebug ? 'Hide Simulate' : 'Simulate Play'}
@@ -572,7 +579,7 @@ export function ProgressionPlayer({
                 <button
                   type="button"
                   onClick={() => handleCorrectHit(currentItem.chord)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#dcfce7] hover:bg-[#bbf7d0] text-[#15803d] border border-[#86efac] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#0f2a1f] hover:bg-[#194231] text-[#7be4a8] border border-[#2eb872]/60 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3 h-3" />
                   Correct ({currentItem.chord})
@@ -580,7 +587,7 @@ export function ProgressionPlayer({
                 <button
                   type="button"
                   onClick={simulateWrong}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#fee2e2] hover:bg-[#fecaca] text-[#b91c1c] border border-[#fca5a5] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#2f1618] hover:bg-[#462124] text-[#fca5a5] border border-[#e05252]/55 cursor-pointer transition-colors"
                 >
                   Wrong
                 </button>
@@ -589,8 +596,8 @@ export function ProgressionPlayer({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <Sliders className="w-3.5 h-3.5 text-[#b45309]" />
-            <span className="text-xs text-[#7a5c46]">Sensitivity</span>
+            <Sliders className="w-3.5 h-3.5 text-[#f3c078]" />
+            <span className="text-xs text-[#c6cfc8]">Sensitivity</span>
             <input
               type="range"
               min={0.15}
@@ -598,10 +605,10 @@ export function ProgressionPlayer({
               step={0.05}
               value={sensitivity}
               onChange={(e) => onChangeSensitivity(Number(e.target.value))}
-              className="warm-slider w-24"
+              className="studio-slider w-24"
               aria-label="Microphone sensitivity"
             />
-            <span className="font-mono text-xs text-[#5c3a23] w-8">
+            <span className="font-mono text-xs text-[#f5f1e8] w-8">
               {Math.round(sensitivity * 100)}%
             </span>
           </div>

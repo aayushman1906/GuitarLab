@@ -1,5 +1,5 @@
 export type LevelId = 'beginner' | 'intermediate' | 'advanced';
-export type ViewId = 'overview' | LevelId | 'mixup';
+export type ViewId = 'overview' | 'practice' | LevelId | 'mixup' | 'games';
 
 export interface BarreSpec {
   fret: number;
@@ -811,7 +811,7 @@ export const MIXUP_TIPS = [
 ];
 
 export const LEVEL_BADGE_COLORS: Record<LevelId, { bg: string; text: string; border: string }> = {
-  beginner: { bg: 'bg-[#fef3c7]', text: 'text-[#92400e]', border: 'border-[#f5d08a]' },
-  intermediate: { bg: 'bg-[#f5e6d8]', text: 'text-[#6b3616]', border: 'border-[#dfc2a7]' },
-  advanced: { bg: 'bg-[#3c2415]', text: 'text-[#faf6f0]', border: 'border-[#3c2415]' },
+  beginner: { bg: 'bg-[#173028]', text: 'text-[#64c4a4]', border: 'border-[#2f6e59]' },
+  intermediate: { bg: 'bg-[#2b2117]', text: 'text-[#f3c078]', border: 'border-[#6b4a2a]' },
+  advanced: { bg: 'bg-[#e09145]', text: 'text-[#14100a]', border: 'border-[#f0a458]' },
 };

@@ -42,10 +42,10 @@ export function FretboardSVG({
   const markerY = padTop - (size === 'sm' ? 9 : size === 'lg' ? 16 : 12);
   const markerFontSize = size === 'sm' ? 9.5 : size === 'lg' ? 16 : 11.5;
 
-  // Finger dot colors: root string gets amber accent, others get deep rosewood
+  // Finger dot colors: root string gets copper-brass accent, other chord tones get warm ivory inlay
   const getDotColor = (stringIdx: number, actualFret: number) => {
     const midi = [40, 45, 50, 55, 59, 64][stringIdx] + actualFret;
-    return midi % 12 === chord.rootPitchClass ? '#b45309' : '#3c2415';
+    return midi % 12 === chord.rootPitchClass ? '#e09145' : '#f5f1e8';
   };
 
   return (
@@ -57,14 +57,14 @@ export function FretboardSVG({
       aria-label={`${chord.name} chord diagram, frets ${chord.frets}`}
       className="select-none shrink-0"
     >
-      {/* Subtle warm fretboard wood surface */}
+      {/* Subtle dark rosewood fingerboard surface */}
       <rect
         x={padX}
         y={padTop}
         width={gridW}
         height={gridH}
         rx={2}
-        fill="#f7efe3"
+        fill="#221914"
       />
 
       {/* Base fret label when shifted above fret 1 */}
@@ -73,7 +73,7 @@ export function FretboardSVG({
           x={padX - (size === 'sm' ? 7 : size === 'lg' ? 12 : 9)}
           y={padTop + fretSpacing * 0.62}
           textAnchor="end"
-          fill="#7a5c46"
+          fill="#c6cfc8"
           fontSize={size === 'sm' ? 8.5 : size === 'lg' ? 13.5 : 10}
           fontWeight={700}
           fontFamily="var(--font-mono)"
@@ -90,7 +90,7 @@ export function FretboardSVG({
           y1={yForFret(f)}
           x2={padX + gridW}
           y2={yForFret(f)}
-          stroke={f === 0 && baseFret === 1 ? '#3c2415' : '#cdb9a2'}
+          stroke={f === 0 && baseFret === 1 ? '#f5f1e8' : '#5e4f42'}
           strokeWidth={f === 0 && baseFret === 1 ? (size === 'sm' ? 3.5 : size === 'lg' ? 6 : 4.5) : 1.3}
           strokeLinecap="round"
         />
@@ -106,7 +106,7 @@ export function FretboardSVG({
             y1={padTop}
             x2={xForString(s)}
             y2={padTop + gridH}
-            stroke="#9b8169"
+            stroke="#b5a38e"
             strokeWidth={Math.max(0.85, strokeW)}
           />
         );
@@ -122,7 +122,7 @@ export function FretboardSVG({
               x={cx}
               y={markerY + markerFontSize * 0.35}
               textAnchor="middle"
-              fill="#b08f75"
+              fill="#d28d6e"
               fontSize={markerFontSize}
               fontWeight={700}
               fontFamily="var(--font-mono)"
@@ -140,7 +140,7 @@ export function FretboardSVG({
               cy={markerY}
               r={r}
               fill="none"
-              stroke="#3c2415"
+              stroke="#f5f1e8"
               strokeWidth={size === 'sm' ? 1.3 : 2}
             />
           );
@@ -156,7 +156,7 @@ export function FretboardSVG({
           width={xForString(chord.barre.toString) - xForString(chord.barre.fromString) + dotR * 2}
           height={dotR * 2}
           rx={dotR}
-          fill="#3c2415"
+          fill="#e7dfd1"
           opacity={0.92}
         />
       )}
@@ -178,7 +178,7 @@ export function FretboardSVG({
               cy={cy}
               r={dotR}
               fill={fill}
-              stroke="#fffdf9"
+              stroke="#14100a"
               strokeWidth={size === 'sm' ? 1 : 1.5}
             />
             {showFingers && finger !== null && (
@@ -186,7 +186,7 @@ export function FretboardSVG({
                 x={cx}
                 y={cy + fontSize * 0.36}
                 textAnchor="middle"
-                fill="#fffdf9"
+                fill="#14100a"
                 fontSize={fontSize}
                 fontWeight={700}
                 fontFamily="var(--font-sans)"
@@ -206,7 +206,7 @@ export function FretboardSVG({
             x={xForString(s)}
             y={height - (size === 'sm' ? 6 : size === 'lg' ? 11 : 7)}
             textAnchor="middle"
-            fill="#8b6f56"
+            fill="#8fa098"
             fontSize={size === 'sm' ? 8 : size === 'lg' ? 12.5 : 9.5}
             fontWeight={600}
             fontFamily="var(--font-mono)"

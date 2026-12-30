@@ -3,6 +3,7 @@ import { CHORDS, type ChordDefinition } from '../data/chords';
 export interface DetectionFrame {
   chroma: number[]; // 12-bin normalized energy (C..B)
   rms: number;
+  micLevel: number; // 0..1 visual meter scaled for typical acoustic guitar mics
   aboveGate: boolean;
   detectedChord: string | null;
   confidence: number; // cosine similarity of best match (0..1)
@@ -141,19 +142,27 @@ function computeChroma(
     const roundedMidi = Math.round(midi);
     const dist = Math.abs(midi - roundedMidi);
 
-    // Focus energy within ±0.35 semitones of tempered pitches to cut noise leakage
-    if (dist > 0.38) continue;
+    // Focus energy within ±0.45 semitones so slightly detuned acoustic strings still register cleanly
+    if (dist > 0.45) continue;
 
     const pc = ((roundedMidi % 12) + 12) % 12;
-    const tuningWeight = Math.exp(-(dist * dist) / (2 * 0.16 * 0.16));
+    const tuningWeight = Math.exp(-(dist * dist) / (2 * 0.22 * 0.22));
     // Lower frequencies carry stronger guitar fundamentals
-    const registerWeight = freq < 420 ? 1.25 : freq < 880 ? 1.0 : 0.65;
+    const registerWeight = freq < 380 ? 1.35 : freq < 880 ? 1.05 : 0.6;
     chroma[pc] += mag * mag * tuningWeight * registerWeight;
   }
 
-  // Mild logarithmic compression keeps quiet chord tones visible alongside loud bass strings
+  // Peak-normalize BEFORE log compression so quiet laptop/phone mics and loud mics behave identically
+  let maxVal = 0;
   for (let i = 0; i < 12; i++) {
-    chroma[i] = Math.log1p(chroma[i] * 8);
+    if (chroma[i] > maxVal) maxVal = chroma[i];
+  }
+  if (maxVal > 1e-10) {
+    for (let i = 0; i < 12; i++) {
+      chroma[i] = Math.log1p((chroma[i] / maxVal) * 20);
+    }
+  } else {
+    chroma.fill(0);
   }
 
   // Normalize to unit L2 vector
@@ -184,16 +193,18 @@ export class ChordDetector {
 
   // Rolling smoothing buffer for multi-frame chromagram averaging
   private chromaHistory: Float32Array[] = [];
-  private readonly historySize = 5;
+  private readonly historySize = 4;
   private smoothedChroma = new Float32Array(12);
 
-  // Hold / stability tracker
+  // Hold / stability tracker (separate cooldowns so mismatches never block valid matches)
   private holdChord: string | null = null;
   private holdType: 'match' | 'mismatch' | null = null;
   private holdStartTs = 0;
-  private lastEmitTs = 0;
+  private lastMatchTs = 0;
+  private lastMismatchTs = 0;
+  private pausedUntilTs = 0;
   private readonly mismatchCooldownMs = 1350;
-  private readonly matchCooldownMs = 850;
+  private readonly matchCooldownMs = 550;
 
   private options: DetectorOptions;
 
@@ -201,12 +212,24 @@ export class ChordDetector {
     this.options = options;
   }
 
+  public pauseDetection(durationMs: number): void {
+    this.pausedUntilTs = Math.max(this.pausedUntilTs, performance.now() + durationMs);
+    this.resetHold();
+    this.chromaHistory = [];
+    this.smoothedChroma.fill(0);
+  }
+
   public updateOptions(partial: Partial<DetectorOptions>): void {
     const targetChanged =
       partial.targetChord !== undefined && partial.targetChord !== this.options.targetChord;
     this.options = { ...this.options, ...partial };
     if (targetChanged) {
+      // Clear stale chromagram from the previous chord so the next chord triggers cleanly on first strum
       this.resetHold();
+      this.chromaHistory = [];
+      this.smoothedChroma.fill(0);
+      this.lastMatchTs = 0;
+      this.pausedUntilTs = Math.max(this.pausedUntilTs, performance.now() + 450);
     }
   }
 
@@ -322,13 +345,15 @@ export class ChordDetector {
     }
     const rms = Math.sqrt(sumSq / this.timeBuf.length);
 
-    // Sensitivity maps smoothly: high sensitivity => lower gate & lower match threshold
+    // Sensitivity maps smoothly: tuned for real laptop & phone mics playing acoustic guitar
     const sens = Math.min(1, Math.max(0.05, this.options.sensitivity));
-    const noiseGate = 0.032 - sens * 0.024; // ~0.008 (very sensitive) to ~0.030 (strict)
-    const matchThreshold = 0.87 - sens * 0.21; // ~0.66 (sensitive) to ~0.86 (strict)
-    const holdDurationMs = this.options.holdDurationMs ?? 380;
-    const aboveGate = rms >= noiseGate;
+    const noiseGate = 0.018 - sens * 0.014; // ~0.004 (very sensitive) to ~0.017 (strict); default 0.55 => ~0.010
+    const matchThreshold = 0.78 - sens * 0.24; // ~0.54 (sensitive) to ~0.77 (strict); default 0.55 => ~0.65
+    const holdDurationMs = this.options.holdDurationMs ?? 240;
     const now = performance.now();
+    const isPaused = now < this.pausedUntilTs;
+    const micLevel = Math.min(1, rms / 0.06);
+    const aboveGate = !isPaused && rms >= noiseGate;
 
     let detectedChord: string | null = null;
     let bestScore = 0;
@@ -396,28 +421,31 @@ export class ChordDetector {
           TEMPLATES[this.options.targetChord]
         );
         // Allow a chord to count as matched if target similarity exceeds threshold
-        // AND it's either the top match or very close (within 0.045) to avoid punishing rich open voicings
+        // AND it's either the top match or close (within 0.085) so ringing harmonics don't reject good strums
         isTargetMatch =
           targetSimilarity >= matchThreshold &&
-          (detectedChord === this.options.targetChord || bestScore - targetSimilarity <= 0.045);
+          (detectedChord === this.options.targetChord || bestScore - targetSimilarity <= 0.085);
 
         const nextType: 'match' | 'mismatch' | null = isTargetMatch
           ? 'match'
-          : detectedChord && bestScore >= matchThreshold - 0.04
+          : detectedChord && bestScore >= matchThreshold + 0.03
           ? 'mismatch'
           : null;
 
         const nextChord = isTargetMatch ? this.options.targetChord : detectedChord;
 
         if (nextType && nextChord) {
+          // Track cooldowns independently so a false mismatch NEVER blocks a valid chord!
           const inCooldown =
-            now - this.lastEmitTs <
-            (nextType === 'match' ? this.matchCooldownMs : this.mismatchCooldownMs);
+            nextType === 'match'
+              ? now - this.lastMatchTs < this.matchCooldownMs
+              : now - this.lastMismatchTs < this.mismatchCooldownMs;
 
           if (!inCooldown) {
             if (this.holdType === nextType && this.holdChord === nextChord) {
               const elapsed = now - this.holdStartTs;
-              const requiredMs = nextType === 'match' ? holdDurationMs : holdDurationMs + 140;
+              const requiredMs =
+                nextType === 'match' ? holdDurationMs : Math.max(680, holdDurationMs + 420);
               holdProgress = Math.min(1, elapsed / requiredMs);
               if (elapsed >= requiredMs) {
                 confirmedEvent = {
@@ -426,7 +454,11 @@ export class ChordDetector {
                   confidence: nextType === 'match' ? targetSimilarity : bestScore,
                   timestamp: now,
                 };
-                this.lastEmitTs = now;
+                if (nextType === 'match') {
+                  this.lastMatchTs = now;
+                } else {
+                  this.lastMismatchTs = now;
+                }
                 this.resetHold();
               }
             } else {
@@ -452,8 +484,9 @@ export class ChordDetector {
     this.options.onFrame({
       chroma: Array.from(this.smoothedChroma),
       rms,
+      micLevel,
       aboveGate,
-      detectedChord: aboveGate && bestScore >= matchThreshold - 0.06 ? detectedChord : null,
+      detectedChord: aboveGate && bestScore >= matchThreshold - 0.08 ? detectedChord : null,
       confidence: bestScore,
       targetSimilarity,
       isTargetMatch,

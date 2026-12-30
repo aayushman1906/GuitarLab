@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Guitar, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Guitar,
+  Menu,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import {
   CHORDS,
   LEVELS,
@@ -7,19 +17,38 @@ import {
   type ViewId,
 } from './data/chords';
 import { OverviewView } from './components/OverviewView';
+import { PracticeView } from './components/PracticeView';
 import { LevelView } from './components/LevelView';
 import { MixUpView } from './components/MixUpView';
+import { GamesView } from './components/GamesView';
 import { ChordPracticeModal } from './components/ChordPracticeModal';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 
 const STORAGE_KEYS = {
+  mastered: 'guitarlab_mastered_chords_v1',
+  voice: 'guitarlab_voice_enabled_v1',
+  sensitivity: 'guitarlab_mic_sensitivity_v1',
+};
+
+const LEGACY_KEYS = {
   mastered: 'rosewood_mastered_chords_v1',
   voice: 'rosewood_voice_enabled_v1',
   sensitivity: 'rosewood_mic_sensitivity_v1',
 };
 
+function readWithLegacy(key: string, legacyKey: string): string | null {
+  try {
+    const current = localStorage.getItem(key);
+    if (current !== null) return current;
+    return localStorage.getItem(legacyKey);
+  } catch {
+    return null;
+  }
+}
+
 function loadMastered(): string[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.mastered);
+    const raw = readWithLegacy(STORAGE_KEYS.mastered, LEGACY_KEYS.mastered);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
@@ -29,37 +58,23 @@ function loadMastered(): string[] {
 }
 
 function loadVoice(): boolean {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.voice);
-    return raw === null ? true : raw === 'true';
-  } catch {
-    return true;
-  }
+  const raw = readWithLegacy(STORAGE_KEYS.voice, LEGACY_KEYS.voice);
+  return raw === null ? true : raw === 'true';
 }
 
 function loadSensitivity(): number {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.sensitivity);
-    const num = Number(raw);
-    if (Number.isFinite(num) && num >= 0.15 && num <= 0.95) return num;
-    return 0.55;
-  } catch {
-    return 0.55;
-  }
+  const raw = readWithLegacy(STORAGE_KEYS.sensitivity, LEGACY_KEYS.sensitivity);
+  if (raw === null) return 0.55;
+  const num = Number(raw);
+  if (Number.isFinite(num) && num >= 0.15 && num <= 0.95) return num;
+  return 0.55;
 }
 
-interface NavTab {
-  id: ViewId;
-  label: string;
-  count?: number;
-}
-
-const NAV_TABS: NavTab[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'beginner', label: 'Beginner', count: 10 },
-  { id: 'intermediate', label: 'Intermediate', count: 15 },
-  { id: 'advanced', label: 'Advanced', count: 20 },
-  { id: 'mixup', label: 'All-Level Mix-Up' },
+const PRACTICE_SUBTABS: { id: ViewId; label: string; meta: string }[] = [
+  { id: 'beginner', label: 'Beginner', meta: '10 chords' },
+  { id: 'intermediate', label: 'Intermediate', meta: '15 chords' },
+  { id: 'advanced', label: 'Advanced', meta: '20 chords' },
+  { id: 'mixup', label: 'Mix-Up', meta: 'Capstone' },
 ];
 
 export default function App() {
@@ -70,6 +85,19 @@ export default function App() {
 
   const [modalChord, setModalChord] = useState<ChordDefinition | null>(null);
   const [modalChordList, setModalChordList] = useState<ChordDefinition[]>(CHORDS);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [practiceMenuOpen, setPracticeMenuOpen] = useState(false);
+  const [scrollPct, setScrollPct] = useState(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setScrollPct(max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [activeView]);
 
   const masteredSet = useMemo(() => new Set(masteredList), [masteredList]);
 
@@ -110,6 +138,8 @@ export default function App() {
 
   const handleNavigate = (view: ViewId) => {
     setActiveView(view);
+    setMobileMenuOpen(false);
+    setPracticeMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -119,173 +149,343 @@ export default function App() {
   };
 
   const activeLevel = LEVELS.find((l) => l.id === activeView);
+  const isInPractice =
+    activeView === 'practice' ||
+    activeView === 'beginner' ||
+    activeView === 'intermediate' ||
+    activeView === 'advanced' ||
+    activeView === 'mixup';
+  const isInPracticeDetail =
+    activeView === 'beginner' ||
+    activeView === 'intermediate' ||
+    activeView === 'advanced' ||
+    activeView === 'mixup';
+
+  const navLinkClass = (active: boolean) =>
+    `relative pb-1.5 text-[15px] font-medium whitespace-nowrap cursor-pointer transition-colors duration-200 after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#e09145] after:transition-all after:duration-300 ${
+      active
+        ? 'text-[#f3c078] after:w-full'
+        : 'text-[#c6cfc8] hover:text-[#f3c078] after:w-0 hover:after:w-full'
+    }`;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Sticky Top Navigation */}
-      <header className="sticky top-0 z-40 bg-[#faf6f0]/92 backdrop-blur-md border-b border-[#e3d5c3]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="h-16 flex items-center justify-between gap-3">
-            {/* Brand */}
-            <button
-              type="button"
-              onClick={() => handleNavigate('overview')}
-              className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer group"
+    <div className="relative min-h-screen flex flex-col">
+      {/* Ambient acoustic wave & floating studio dust motes canvas */}
+      <AmbientBackdrop />
+
+      {/* Sticky Top Navbar: Home, Practice (with dropdown), Games */}
+      <nav
+        aria-label="Main navigation"
+        className="sticky top-0 z-40 w-full bg-[#0f1512]/90 backdrop-blur-md border-b border-[#2b3a33]/80 shadow-[0_4px_24px_rgba(0,0,0,0.34)]"
+      >
+        <div className="max-w-[1200px] mx-auto px-6 sm:px-8 h-[72px] flex items-center justify-between gap-6">
+          {/* Logo */}
+          <button
+            type="button"
+            onClick={() => handleNavigate('overview')}
+            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer group transition-transform duration-200 hover:scale-[1.03]"
+          >
+            <Guitar className="w-7 h-7 text-[#e09145] transition-transform duration-300 group-hover:-rotate-12 group-hover:text-[#f3c078]" />
+            <span className="font-display text-[1.4rem] font-bold tracking-[0.4px] bg-gradient-to-r from-[#f3c078] via-[#e09145] to-[#64c4a4] bg-clip-text text-transparent">
+              Guitarlab
+            </span>
+          </button>
+
+          {/* Desktop nav: Home, Practice, Games */}
+          <ul className="hidden md:flex items-center gap-8 list-none m-0 p-0">
+            <li>
+              <button
+                type="button"
+                onClick={() => handleNavigate('overview')}
+                className={navLinkClass(activeView === 'overview')}
+              >
+                Home
+              </button>
+            </li>
+
+            {/* Practice with hover/click submenu */}
+            <li
+              className="relative"
+              onMouseEnter={() => setPracticeMenuOpen(true)}
+              onMouseLeave={() => setPracticeMenuOpen(false)}
             >
-              <span className="w-9 h-9 rounded-xl bg-[#3c2415] text-[#fcd34d] flex items-center justify-center shadow-sm group-hover:bg-[#52321e] transition-colors">
-                <Guitar className="w-5 h-5" />
-              </span>
-              <div className="leading-tight hidden sm:block">
-                <div className="font-display font-bold text-base text-[#3c2415]">
-                  Rosewood Guitar
+              <button
+                type="button"
+                onClick={() => handleNavigate('practice')}
+                aria-expanded={practiceMenuOpen}
+                className={`inline-flex items-center gap-1 ${navLinkClass(isInPractice)}`}
+              >
+                Practice
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    practiceMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {practiceMenuOpen && (
+                <div className="absolute left-1/2 -translate-x-1/2 top-full pt-3 w-56 z-50 animate-pop-in">
+                  <div className="rounded-2xl bg-[#1a2420] border border-[#2b3a33] shadow-2xl p-2 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('practice')}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                        activeView === 'practice'
+                          ? 'bg-[#2b2117] text-[#f3c078]'
+                          : 'text-[#8fa098] hover:bg-[#121916] hover:text-[#f5f1e8]'
+                      }`}
+                    >
+                      All Practice Tracks
+                    </button>
+                    <div className="h-px bg-[#2b3a33] mx-2 my-1" />
+                    {PRACTICE_SUBTABS.map((sub) => {
+                      const active = activeView === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => handleNavigate(sub.id)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#e09145] text-[#14100a] font-bold'
+                              : 'text-[#f5f1e8] hover:bg-[#121916] hover:text-[#f3c078]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            {sub.id === 'mixup' && <Sparkles className="w-3.5 h-3.5" />}
+                            {sub.label}
+                          </span>
+                          <span
+                            className={`text-[11px] font-mono ${
+                              active ? 'text-[#14100a]/80' : 'text-[#8fa098]'
+                            }`}
+                          >
+                            {sub.meta}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#b45309]">
-                  Chord Practice Lab
-                </div>
-              </div>
-            </button>
+              )}
+            </li>
 
-            {/* Desktop tabs */}
-            <nav
-              aria-label="Main navigation"
-              className="hidden lg:flex items-center gap-1 bg-[#f0e7da] p-1 rounded-xl border border-[#e3d5c3]"
-            >
-              {NAV_TABS.map((tab) => {
-                const isActive = activeView === tab.id;
-                const levelObj = LEVELS.find((l) => l.id === tab.id);
-                const done = levelObj
-                  ? levelObj.chordIds.filter((id) => masteredSet.has(id)).length
-                  : undefined;
+            <li>
+              <button
+                type="button"
+                onClick={() => handleNavigate('games')}
+                className={navLinkClass(activeView === 'games')}
+              >
+                Games
+              </button>
+            </li>
 
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleNavigate(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      isActive
-                        ? 'bg-[#3c2415] text-[#faf6f0] shadow-sm'
-                        : 'text-[#5c3a23] hover:text-[#3c2415] hover:bg-[#e7dbc9]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== undefined && (
-                      <span
-                        className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full ${
-                          isActive
-                            ? 'bg-[#5c3a23] text-[#fcd34d]'
-                            : 'bg-[#e5d8c6] text-[#7a5c46]'
-                        }`}
-                      >
-                        {done}/{tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Global utility controls */}
-            <div className="flex items-center gap-2 shrink-0">
+            <li className="flex items-center gap-2 pl-3 border-l border-[#2b3a33]">
+              <a
+                href="../index.html"
+                className="text-xs font-medium text-[#8fa098] hover:text-[#64c4a4] transition-colors mr-1"
+              >
+                Portfolio
+              </a>
               <button
                 type="button"
                 onClick={() => setVoiceEnabled((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                   voiceEnabled
-                    ? 'bg-[#fef3c7] border-[#f0c778] text-[#92400e]'
-                    : 'bg-[#fffdf9] border-[#e3d5c3] text-[#7a5c46] hover:text-[#3c2415]'
+                    ? 'text-[#f3c078] hover:text-[#f5f1e8]'
+                    : 'text-[#8fa098] hover:text-[#c6cfc8]'
                 }`}
-                title="Toggle spoken chord feedback"
+                title={voiceEnabled ? 'Voice feedback ON (click to mute)' : 'Voice feedback OFF (click to unmute)'}
                 aria-label="Toggle voice feedback"
               >
                 {voiceEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5" />
+                  <Volume2 className="w-[18px] h-[18px]" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5" />
+                  <VolumeX className="w-[18px] h-[18px]" />
                 )}
-                <span className="hidden sm:inline">Voice</span>
               </button>
-
               {masteredList.length > 0 && (
                 <button
                   type="button"
                   onClick={handleResetProgress}
-                  className="p-2 rounded-lg border border-[#e3d5c3] bg-[#fffdf9] text-[#8b6f56] hover:text-[#dc2626] hover:border-[#fca5a5] transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-[#8fa098] hover:text-[#fca5a5] transition-colors cursor-pointer"
                   title="Reset saved progress"
                   aria-label="Reset progress"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-4 h-4" />
                 </button>
               )}
-            </div>
-          </div>
+            </li>
+          </ul>
 
-          {/* Mobile / tablet scrollable tabs */}
-          <nav
-            aria-label="Mobile navigation"
-            className="flex lg:hidden gap-1.5 overflow-x-auto pb-2.5 -mx-1 px-1"
-          >
-            {NAV_TABS.map((tab) => {
-              const isActive = activeView === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleNavigate(tab.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#3c2415] border-[#3c2415] text-[#faf6f0]'
-                      : 'bg-[#fffdf9] border-[#e3d5c3] text-[#5c3a23]'
-                  }`}
-                >
-                  {tab.label}
-                  {tab.count !== undefined ? ` (${tab.count})` : ''}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Compact progress bars per level */}
-          <div className="grid grid-cols-3 gap-2 pb-2.5 pt-0.5">
-            {LEVELS.map((lvl) => {
-              const done = lvl.chordIds.filter((id) => masteredSet.has(id)).length;
-              const pct = Math.round((done / lvl.chordCount) * 100);
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => handleNavigate(lvl.id)}
-                  className="group text-left cursor-pointer"
-                  title={`${lvl.shortLabel}: ${done}/${lvl.chordCount} chords mastered`}
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#7a5c46] group-hover:text-[#3c2415] mb-1">
-                    <span className="truncate">{lvl.shortLabel}</span>
-                    <span className="font-mono">
-                      {done}/{lvl.chordCount}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[#e6d9c7] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        pct === 100 ? 'bg-[#16a34a]' : 'bg-[#b45309]'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
+          {/* Mobile right controls + hamburger */}
+          <div className="flex md:hidden items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVoiceEnabled((v) => !v)}
+              className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                voiceEnabled ? 'text-[#f3c078]' : 'text-[#8fa098]'
+              }`}
+              aria-label="Toggle voice feedback"
+            >
+              {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((o) => !o)}
+              className="p-2 text-[#e09145] hover:text-[#f3c078] transition-colors cursor-pointer"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
           </div>
         </div>
-      </header>
+
+        {/* Mobile dropdown drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-[#141c18]/98 border-t border-[#2b3a33] px-6 py-4">
+            <ul className="flex flex-col gap-2 list-none m-0 p-0">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('overview')}
+                  className={`w-full text-left py-2 text-base font-semibold transition-colors cursor-pointer ${
+                    activeView === 'overview' ? 'text-[#f3c078]' : 'text-[#c6cfc8]'
+                  }`}
+                >
+                  Home
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('practice')}
+                  className={`w-full text-left py-2 text-base font-semibold transition-colors cursor-pointer ${
+                    isInPractice ? 'text-[#f3c078]' : 'text-[#c6cfc8]'
+                  }`}
+                >
+                  Practice
+                </button>
+                <div className="grid grid-cols-2 gap-2 pl-3 pb-2 pt-1">
+                  {PRACTICE_SUBTABS.map((sub) => {
+                    const active = activeView === sub.id;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => handleNavigate(sub.id)}
+                        className={`text-left px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#e09145] border-[#e09145] text-[#14100a]'
+                            : 'bg-[#1a2420] border-[#2b3a33] text-[#c6cfc8]'
+                        }`}
+                      >
+                        {sub.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('games')}
+                  className={`w-full text-left py-2 text-base font-semibold transition-colors cursor-pointer ${
+                    activeView === 'games' ? 'text-[#f3c078]' : 'text-[#c6cfc8]'
+                  }`}
+                >
+                  Games
+                </button>
+              </li>
+
+              <li className="pt-2 border-t border-[#2b3a33] flex items-center justify-between">
+                <a
+                  href="../index.html"
+                  className="py-2 text-sm font-medium text-[#8fa098] hover:text-[#64c4a4] transition-colors"
+                >
+                  Portfolio
+                </a>
+                {masteredList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleResetProgress();
+                    }}
+                    className="inline-flex items-center gap-1.5 py-2 text-xs font-medium text-[#fca5a5] cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Progress
+                  </button>
+                )}
+              </li>
+            </ul>
+          </div>
+        )}
+      {/* Scroll Progress Rail */}
+      <div
+        aria-hidden="true"
+        className="h-[2px] w-full bg-transparent overflow-hidden"
+      >
+        <div
+          className="h-full bg-gradient-to-r from-[#e09145] via-[#f3c078] to-[#64c4a4] transition-[width] duration-100 ease-out"
+          style={{ width: `${scrollPct}%` }}
+        />
+      </div>
+      </nav>
 
       {/* Main content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main key={activeView} className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {/* Clean compact sub-nav pill bar when inside a Practice level or Mix-Up */}
+        {isInPracticeDetail && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 animate-fade-up">
+            <button
+              type="button"
+              onClick={() => handleNavigate('practice')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#c6cfc8] hover:text-[#f3c078] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Practice
+            </button>
+            <div className="flex flex-wrap items-center gap-1.5 bg-[#141c18] border border-[#2b3a33] rounded-2xl p-1">
+              {PRACTICE_SUBTABS.map((sub) => {
+                const active = activeView === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => handleNavigate(sub.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? sub.id === 'mixup'
+                          ? 'bg-[#64c4a4] text-[#0f1512] font-bold shadow-sm'
+                          : 'bg-[#e09145] text-[#14100a] font-bold shadow-sm'
+                        : 'text-[#c6cfc8] hover:text-[#f5f1e8] hover:bg-[#1a2420]'
+                    }`}
+                  >
+                    {sub.id === 'mixup' && <Sparkles className="w-3 h-3" />}
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {activeView === 'overview' && (
           <OverviewView
             masteredSet={masteredSet}
             onNavigate={handleNavigate}
             onPracticeChord={handleOpenPractice}
+          />
+        )}
+
+        {activeView === 'practice' && (
+          <PracticeView
+            masteredSet={masteredSet}
+            onNavigate={handleNavigate}
           />
         )}
 
@@ -310,12 +510,21 @@ export default function App() {
             onMarkMastered={handleMarkMastered}
           />
         )}
+
+        {activeView === 'games' && (
+          <GamesView
+            voiceEnabled={voiceEnabled}
+            sensitivity={sensitivity}
+            onChangeSensitivity={setSensitivity}
+            onMarkMastered={handleMarkMastered}
+          />
+        )}
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-[#e3d5c3] bg-[#f4ece0]/60 mt-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7a5c46]">
-          <span>Rosewood Guitar Practice Lab · 45 chords, 100% client-side Web Audio detection</span>
+      <footer className="relative z-10 border-t border-[#2b3a33] bg-[#141c18]/92 mt-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#8fa098]">
+          <span>Guitarlab · 45 chords, 100% client-side Web Audio detection</span>
           <span>Progress is automatically saved in your browser</span>
         </div>
       </footer>

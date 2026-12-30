@@ -14,13 +14,13 @@ export function ChromagramBar({
   const targetSet = new Set(targetPitchClasses);
 
   return (
-    <div className="rounded-xl bg-[#f4ece0] border border-[#e3d5c3] p-3">
+    <div className="rounded-xl bg-[#121916] border border-[#2b3a33] p-3">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7a5c46]">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#c6cfc8]">
           Live 12-Bin Chromagram
         </span>
-        <span className="text-[11px] text-[#7a5c46]">
-          {active ? 'Target tones highlighted in amber' : 'Start listening to view live pitch energy'}
+        <span className="text-[11px] text-[#8fa098]">
+          {active ? 'Target tones highlighted in brass' : 'Start listening to view live pitch energy'}
         </span>
       </div>
       <div className="grid grid-cols-12 gap-1.5 items-end h-16">
@@ -31,26 +31,26 @@ export function ChromagramBar({
 
           return (
             <div key={name} className="flex flex-col items-center gap-1 h-full justify-end">
-              <div className="w-full h-11 rounded-md bg-[#e8dccb] flex items-end overflow-hidden p-[1px]">
+              <div className="w-full h-11 rounded-md bg-[#23302a] flex items-end overflow-hidden p-[1px]">
                 <div
                   className="w-full rounded-[4px] transition-all duration-75"
                   style={{
                     height: `${heightPct}%`,
                     backgroundColor: !active
-                      ? '#cbb7a0'
+                      ? '#3a4d44'
                       : isTarget
                       ? val > 0.28
-                        ? '#16a34a'
-                        : '#b45309'
+                        ? '#2eb872'
+                        : '#e09145'
                       : val > 0.35
-                      ? '#7a5c46'
-                      : '#b89f86',
+                      ? '#8fa098'
+                      : '#42574d',
                   }}
                 />
               </div>
               <span
                 className={`text-[10px] font-mono font-semibold leading-none ${
-                  isTarget ? 'text-[#b45309]' : 'text-[#8b6f56]'
+                  isTarget ? 'text-[#f3c078]' : 'text-[#8fa098]'
                 }`}
               >
                 {name}
