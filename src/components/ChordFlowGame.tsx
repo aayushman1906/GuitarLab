@@ -279,9 +279,20 @@ export function ChordFlowGame({
   const [startTs, setStartTs] = useState<number | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
+  // Stage 3 (indices 8..11): continuous smooth transition that glides while chord plays & freezes when it stops
+  const [transitionProgress, setTransitionProgress] = useState(0); // 0..1 within current Stage 3 chord
+  const [isGliding, setIsGliding] = useState(false);
+  const [simHolding, setSimHolding] = useState(false);
+
   const detectorRef = useRef<ChordDetector | null>(null);
   const advancingRef = useRef(false);
+  const targetMatchLiveRef = useRef(false);
+  const simHoldingRef = useRef(false);
+  const transitionProgRef = useRef(0);
   const currentChord = deck[index] ?? null;
+  const isTransitionStage = index >= 8; // Line 1: 0..3, Line 2: 4..7, Line 3: 8..11
+
+  simHoldingRef.current = simHolding;
 
   // Timer tick while playing
   useEffect(() => {
@@ -295,11 +306,13 @@ export function ChordFlowGame({
   const stopMic = useCallback(() => {
     detectorRef.current?.stop();
     detectorRef.current = null;
+    targetMatchLiveRef.current = false;
     setAutoListen(false);
     setHoldProgress(0);
     setHeardChord(null);
     setMicLevel(0);
     setTargetMatchPct(0);
+    setIsGliding(false);
   }, []);
 
   useEffect(() => {
@@ -331,6 +344,10 @@ export function ChordFlowGame({
       window.setTimeout(() => {
         setFeedback(null);
         setHoldProgress(0);
+        transitionProgRef.current = 0;
+        setTransitionProgress(0);
+        targetMatchLiveRef.current = false;
+        setIsGliding(false);
         if (index + 1 >= deck.length) {
           setCompleted(true);
           stopMic();
@@ -338,9 +355,9 @@ export function ChordFlowGame({
           setIndex((i) => i + 1);
         }
         advancingRef.current = false;
-      }, 620);
+      }, isTransitionStage ? 260 : 620);
     },
-    [completed, deck.length, index, onMarkMastered, startTs, stopMic, voiceEnabled]
+    [completed, deck.length, index, isTransitionStage, onMarkMastered, startTs, stopMic, voiceEnabled]
   );
 
   const handleWrong = useCallback(
@@ -366,8 +383,48 @@ export function ChordFlowGame({
   // Keep refs fresh for detector callbacks
   const handleCorrectRef = useRef(handleCorrect);
   const handleWrongRef = useRef(handleWrong);
+  const isTransitionStageRef = useRef(isTransitionStage);
   handleCorrectRef.current = handleCorrect;
   handleWrongRef.current = handleWrong;
+  isTransitionStageRef.current = isTransitionStage;
+
+  // Stage 3 smooth transition engine: glides continuously while chord plays, freezes in place when stopped
+  useEffect(() => {
+    if (!isTransitionStage || completed || !currentChord) {
+      setIsGliding(false);
+      return;
+    }
+
+    let rafId = 0;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      const active =
+        !advancingRef.current &&
+        (targetMatchLiveRef.current || simHoldingRef.current);
+
+      if (active) {
+        setIsGliding(true);
+        const next = Math.min(1, transitionProgRef.current + dt * 0.72); // ~1.4s smooth glide per chord
+        transitionProgRef.current = next;
+        setTransitionProgress(next);
+
+        if (next >= 1) {
+          handleCorrectRef.current(currentChord.name);
+        }
+      } else {
+        setIsGliding(false);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isTransitionStage, completed, currentChord]);
 
   const poolChords = useMemo(() => getChordsForPool(pool), [pool]);
 
@@ -405,7 +462,11 @@ export function ChordFlowGame({
         setMicLevel(frame.micLevel);
         setTargetMatchPct(frame.aboveGate ? Math.round(frame.targetSimilarity * 100) : 0);
         setHeardChord(frame.aboveGate ? frame.detectedChord : null);
-        if (frame.confirmedEvent) {
+        // Live match signal powers the smooth Stage 3 transition glide
+        targetMatchLiveRef.current = frame.aboveGate && frame.isTargetMatch;
+
+        // In Stages 1 & 2, confirm exact chord normally; Stage 3 advances smoothly via glide progress
+        if (!isTransitionStageRef.current && frame.confirmedEvent) {
           if (frame.confirmedEvent.type === 'match') {
             handleCorrectRef.current(frame.confirmedEvent.chord);
           } else {
@@ -442,6 +503,11 @@ export function ChordFlowGame({
     setStartTs(null);
     setElapsedMs(0);
     setMicError(null);
+    transitionProgRef.current = 0;
+    setTransitionProgress(0);
+    targetMatchLiveRef.current = false;
+    setIsGliding(false);
+    setSimHolding(false);
   };
 
   const prevChord = index > 0 ? deck[index - 1] : null;
@@ -604,6 +670,12 @@ export function ChordFlowGame({
                   >
                     {feedback.text}
                   </span>
+                ) : isTransitionStage ? (
+                  <span className={isGliding ? 'text-[#64c4a4] font-semibold' : 'text-[#f3c078]'}>
+                    {isGliding
+                      ? `Smooth glide → ${nextChord?.name ?? 'Finish'} (${Math.round(transitionProgress * 100)}%)`
+                      : `Paused at ${Math.round(transitionProgress * 100)}% — play ${currentChord?.name} to glide forward`}
+                  </span>
                 ) : autoListen ? (
                   <span className="text-[#dfd2da]">
                     {heardChord
@@ -618,8 +690,18 @@ export function ChordFlowGame({
               </div>
             </div>
 
-            {/* 3-Card Carousel: Prev | Current | Next */}
-            <div className="flex items-center justify-center gap-4 sm:gap-10 min-h-[285px]">
+            {/* 3-Card Carousel: Prev | Current | Next (smoothly slides in Stage 3 while playing) */}
+            <div
+              className="flex items-center justify-center gap-4 sm:gap-10 min-h-[285px] will-change-transform"
+              style={
+                isTransitionStage
+                  ? {
+                      transform: `translateX(${-(transitionProgress * 46).toFixed(2)}px)`,
+                      transition: isGliding ? 'transform 60ms linear' : 'transform 220ms ease-out',
+                    }
+                  : undefined
+              }
+            >
               {/* Previous chord */}
               <div className="hidden sm:flex flex-col items-center w-[145px] opacity-65 transition-all">
                 {prevChord ? (
@@ -706,18 +788,53 @@ export function ChordFlowGame({
               </div>
             </div>
 
-            {/* 3-segment progress bar */}
+            {/* 3-segment progress bar: First 2 = Simple Chords, Last = Smooth Transition */}
             <div className="grid grid-cols-3 gap-2.5 max-w-xl mx-auto mt-6">
-              {[0, 1, 2].map((seg) => {
+              {[
+                { seg: 0, label: '1 · Chords' },
+                { seg: 1, label: '2 · Chords' },
+                { seg: 2, label: '3 · Smooth Transition' },
+              ].map(({ seg, label }) => {
                 const segStart = seg * roundSize;
-                const filled = Math.max(0, Math.min(roundSize, matchedIndices.length - segStart));
-                const pct = (filled / roundSize) * 100;
+                const completedInSeg = Math.max(0, Math.min(roundSize, matchedIndices.length - segStart));
+                const liveFraction =
+                  seg === 2 && isTransitionStage && !completed
+                    ? transitionProgress
+                    : 0;
+                const pct = Math.min(100, ((completedInSeg + liveFraction) / roundSize) * 100);
+                const isActiveSeg =
+                  !completed && index >= segStart && index < segStart + roundSize;
+
                 return (
-                  <div key={seg} className="h-2 rounded-full bg-white/20 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#f3c078] transition-all duration-400"
-                      style={{ width: `${pct}%` }}
-                    />
+                  <div key={seg} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-semibold tracking-wide">
+                      <span
+                        className={
+                          isActiveSeg
+                            ? seg === 2
+                              ? 'text-[#64c4a4]'
+                              : 'text-[#f3c078]'
+                            : 'text-[#dfd2da]/60'
+                        }
+                      >
+                        {label}
+                      </span>
+                      {seg === 2 && isTransitionStage && !completed && (
+                        <span className={`font-mono ${isGliding ? 'text-[#64c4a4]' : 'text-[#f3c078]'}`}>
+                          {isGliding ? 'Gliding' : 'Hold'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-2.5 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          seg === 2
+                            ? 'bg-gradient-to-r from-[#64c4a4] to-[#7be4a8] transition-[width] duration-75 ease-linear'
+                            : 'bg-[#f3c078] transition-all duration-400'
+                        } ${seg === 2 && isGliding ? 'shadow-[0_0_12px_rgba(100,196,164,0.85)]' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -765,23 +882,45 @@ export function ChordFlowGame({
               {/* No-Mic test controls */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] uppercase tracking-wider text-[#dfd2da]/75">No mic?</span>
-                <button
-                  type="button"
-                  onClick={() => currentChord && handleCorrect(currentChord.name)}
-                  className="px-3 py-1.5 rounded-lg bg-[#2eb872]/20 border border-[#7be4a8]/45 text-[#b4f2cc] hover:bg-[#2eb872]/35 text-[11px] font-semibold cursor-pointer"
-                >
-                  Simulate Correct
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const other = poolChords.find((c) => c.name !== currentChord?.name);
-                    handleWrong(other?.name ?? null);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#e05252]/20 border border-[#f87171]/45 text-[#fecaca] hover:bg-[#e05252]/35 text-[11px] font-semibold cursor-pointer"
-                >
-                  Simulate Wrong
-                </button>
+                {isTransitionStage ? (
+                  <button
+                    type="button"
+                    onPointerDown={() => {
+                      if (startTs === null) setStartTs(Date.now());
+                      setSimHolding(true);
+                    }}
+                    onPointerUp={() => setSimHolding(false)}
+                    onPointerLeave={() => setSimHolding(false)}
+                    onPointerCancel={() => setSimHolding(false)}
+                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition-colors ${
+                      simHolding
+                        ? 'bg-[#64c4a4] border-[#7be4a8] text-[#0c1f19]'
+                        : 'bg-[#64c4a4]/20 border-[#64c4a4]/50 text-[#b4f2cc] hover:bg-[#64c4a4]/35'
+                    }`}
+                  >
+                    {simHolding ? 'Gliding… (Release to Pause)' : 'Hold to Glide'}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => currentChord && handleCorrect(currentChord.name)}
+                      className="px-3 py-1.5 rounded-lg bg-[#2eb872]/20 border border-[#7be4a8]/45 text-[#b4f2cc] hover:bg-[#2eb872]/35 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Simulate Correct
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const other = poolChords.find((c) => c.name !== currentChord?.name);
+                        handleWrong(other?.name ?? null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#e05252]/20 border border-[#f87171]/45 text-[#fecaca] hover:bg-[#e05252]/35 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Simulate Wrong
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
