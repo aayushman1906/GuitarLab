@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { CHORDS, CHORD_MAP, type ChordDefinition, type LevelId } from '../data/chords';
 import { ChordDetector, type DetectionFrame } from '../audio/chordDetector';
-import { playChordPreview, playSuccessChime, speakFeedback } from '../audio/chordSynth';
+import { playChordPreview, playSuccessChime } from '../audio/chordSynth';
 import { FretboardSVG } from './FretboardSVG';
 
 interface ChordBridgeRaceGameProps {
@@ -236,7 +236,7 @@ function RunnerAvatar({ color, isPlayer, wobbling }: { color: string; isPlayer?:
 
 export function ChordBridgeRaceGame({
   pool,
-  voiceEnabled,
+  voiceEnabled: _voiceEnabled,
   sensitivity,
   onChangeSensitivity,
   onMarkMastered,
@@ -368,9 +368,9 @@ export function ChordBridgeRaceGame({
     (chordName: string) => {
       if (phase !== 'racing' || finishedRef.current) return;
       onMarkMastered(chordName);
-      detectorRef.current?.pauseDetection(900);
+      // Pause long enough for previous chord decay & chime to clear before listening for the next block
+      detectorRef.current?.pauseDetection(1100);
       playSuccessChime();
-      if (voiceEnabled) speakFeedback(chordName);
 
       setStreak((s) => s + 1);
       setFlashMsg({ type: 'ok', text: `+1 Block! (${chordName})` });
@@ -394,7 +394,7 @@ export function ChordBridgeRaceGame({
         setFlashMsg((prev) => (prev?.type === 'ok' ? null : prev));
       }, 650);
     },
-    [bestKey, onMarkMastered, phase, stopAll, track.length, voiceEnabled]
+    [bestKey, onMarkMastered, phase, stopAll, track.length]
   );
 
   const handleWrongChord = useCallback(
@@ -431,7 +431,7 @@ export function ChordBridgeRaceGame({
       targetChord: targetName,
       candidatePool: poolNames,
       sensitivity,
-      holdDurationMs: 200,
+      holdDurationMs: 180,
       onFrame: (frame: DetectionFrame) => {
         setHoldProgress(frame.holdProgress);
         setMicLevel(frame.micLevel);
@@ -830,7 +830,9 @@ export function ChordBridgeRaceGame({
                         <span>
                           {heardChord
                             ? `Hearing ${heardChord} · ${currentChord.name} match ${targetMatchPct}%`
-                            : `Listening — play ${currentChord.name} on your guitar`}
+                            : micLevel < 0.14
+                            ? `Mic quiet — strum closer to mic or raise Sens`
+                            : `Listening — hold ${currentChord.name} cleanly`}
                         </span>
                       ) : (
                         <span>Play via mic or tap the right chord pad (keys 1–4)</span>

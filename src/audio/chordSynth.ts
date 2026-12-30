@@ -174,21 +174,22 @@ export function playMetronomeClick(accent: boolean): void {
 export function playSuccessChime(): void {
   const ctx = getAudioContext();
   const now = ctx.currentTime;
-  const notes = [523.25, 659.25, 783.99]; // C5 E5 G5
+  // Crisp high bell above guitar detector cutoff (1400 Hz) so speaker playback never triggers false mic matches
+  const notes = [1567.98, 1975.53, 2349.32]; // G6 B6 D7
 
   notes.forEach((freq, i) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const t = now + i * 0.075;
+    const t = now + i * 0.055;
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, t);
     gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    gain.gain.linearRampToValueAtTime(0.075, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.48);
+    osc.stop(t + 0.3);
   });
 }
 

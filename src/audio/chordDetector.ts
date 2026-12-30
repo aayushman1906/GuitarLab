@@ -88,11 +88,13 @@ function buildTemplate(chord: ChordDefinition): Float32Array {
   // Count occurrences of each pitch class across sounded strings
   chord.midiNotes.forEach((midi, idx) => {
     const pc = midi % 12;
-    // Slight emphasis on bass/root note and high clarity tones
+    // Balanced root/bass emphasis so laptop mics with low-end rolloff (<130Hz) don't penalize low-root chords
     let w = 1.0;
-    if (idx === 0) w += 0.55;
-    if (pc === chord.rootPitchClass) w += 0.45;
+    if (idx === 0) w += 0.25;
+    if (pc === chord.rootPitchClass) w += 0.3;
     vec[pc] += w;
+    // Mild 5th harmonic bleed matching real acoustic guitar string overtones
+    vec[(pc + 7) % 12] += 0.16;
   });
 
   // L2 normalize template
@@ -128,8 +130,8 @@ function computeChroma(
 ): Float32Array {
   const chroma = new Float32Array(12);
   const binFreq = sampleRate / fftSize;
-  const minFreq = 72; // just below low E2 (82.41 Hz)
-  const maxFreq = 1650; // covers guitar fundamentals & key lower harmonics
+  const minFreq = 75; // just below low E2 (82.41 Hz)
+  const maxFreq = 1400; // guitar core sweet spot; cuts high speaker chimes & room hiss
   const minBin = Math.max(1, Math.floor(minFreq / binFreq));
   const maxBin = Math.min(magnitudes.length - 1, Math.ceil(maxFreq / binFreq));
 
@@ -142,24 +144,28 @@ function computeChroma(
     const roundedMidi = Math.round(midi);
     const dist = Math.abs(midi - roundedMidi);
 
-    // Focus energy within ±0.45 semitones so slightly detuned acoustic strings still register cleanly
-    if (dist > 0.45) continue;
+    // Forgiving ±0.55 semitone window so slightly detuned strings & bin edges still register cleanly
+    if (dist > 0.55) continue;
 
     const pc = ((roundedMidi % 12) + 12) % 12;
-    const tuningWeight = Math.exp(-(dist * dist) / (2 * 0.22 * 0.22));
+    const tuningWeight = Math.exp(-(dist * dist) / (2 * 0.32 * 0.32));
     // Lower frequencies carry stronger guitar fundamentals
-    const registerWeight = freq < 380 ? 1.35 : freq < 880 ? 1.05 : 0.6;
+    const registerWeight = freq < 380 ? 1.25 : freq < 880 ? 1.0 : 0.55;
     chroma[pc] += mag * mag * tuningWeight * registerWeight;
   }
 
-  // Peak-normalize BEFORE log compression so quiet laptop/phone mics and loud mics behave identically
+  // Subtract 25th-percentile floor to eliminate flat room/fan noise before compressing
   let maxVal = 0;
   for (let i = 0; i < 12; i++) {
     if (chroma[i] > maxVal) maxVal = chroma[i];
   }
   if (maxVal > 1e-10) {
+    const sorted = Array.from(chroma).sort((a, b) => a - b);
+    const floor = sorted[3] * 0.85;
     for (let i = 0; i < 12; i++) {
-      chroma[i] = Math.log1p((chroma[i] / maxVal) * 20);
+      const cleaned = Math.max(0, chroma[i] - floor);
+      // Power-law compression preserves separation between true chord notes & stray overtones
+      chroma[i] = Math.pow(cleaned / maxVal, 0.55);
     }
   } else {
     chroma.fill(0);
@@ -345,14 +351,14 @@ export class ChordDetector {
     }
     const rms = Math.sqrt(sumSq / this.timeBuf.length);
 
-    // Sensitivity maps smoothly: tuned for real laptop & phone mics playing acoustic guitar
+    // Sensitivity maps smoothly: tuned for real quiet laptop & phone mics playing acoustic guitar
     const sens = Math.min(1, Math.max(0.05, this.options.sensitivity));
-    const noiseGate = 0.018 - sens * 0.014; // ~0.004 (very sensitive) to ~0.017 (strict); default 0.55 => ~0.010
-    const matchThreshold = 0.78 - sens * 0.24; // ~0.54 (sensitive) to ~0.77 (strict); default 0.55 => ~0.65
-    const holdDurationMs = this.options.holdDurationMs ?? 240;
+    const noiseGate = 0.009 - sens * 0.0065; // ~0.0025 (sensitive) to ~0.0087 (strict); default 0.55 => ~0.0054
+    const matchThreshold = 0.76 - sens * 0.24; // ~0.52 (sensitive) to ~0.75 (strict); default 0.55 => ~0.63
+    const holdDurationMs = this.options.holdDurationMs ?? 220;
     const now = performance.now();
     const isPaused = now < this.pausedUntilTs;
-    const micLevel = Math.min(1, rms / 0.06);
+    const micLevel = Math.min(1, rms / 0.035);
     const aboveGate = !isPaused && rms >= noiseGate;
 
     let detectedChord: string | null = null;
@@ -421,14 +427,21 @@ export class ChordDetector {
           TEMPLATES[this.options.targetChord]
         );
         // Allow a chord to count as matched if target similarity exceeds threshold
-        // AND it's either the top match or close (within 0.085) so ringing harmonics don't reject good strums
+        // AND it's either the top match or close (within 0.13) so shared-note relatives (C/Am, G/Em) don't reject good strums
         isTargetMatch =
           targetSimilarity >= matchThreshold &&
-          (detectedChord === this.options.targetChord || bestScore - targetSimilarity <= 0.085);
+          (detectedChord === this.options.targetChord || bestScore - targetSimilarity <= 0.13);
+
+        // Only report mismatch when another chord is clearly & decisively stronger than the target
+        const isClearMismatch =
+          !isTargetMatch &&
+          Boolean(detectedChord) &&
+          bestScore >= matchThreshold + 0.08 &&
+          bestScore - targetSimilarity >= 0.14;
 
         const nextType: 'match' | 'mismatch' | null = isTargetMatch
           ? 'match'
-          : detectedChord && bestScore >= matchThreshold + 0.03
+          : isClearMismatch
           ? 'mismatch'
           : null;
 
@@ -445,7 +458,7 @@ export class ChordDetector {
             if (this.holdType === nextType && this.holdChord === nextChord) {
               const elapsed = now - this.holdStartTs;
               const requiredMs =
-                nextType === 'match' ? holdDurationMs : Math.max(680, holdDurationMs + 420);
+                nextType === 'match' ? holdDurationMs : Math.max(950, holdDurationMs + 700);
               holdProgress = Math.min(1, elapsed / requiredMs);
               if (elapsed >= requiredMs) {
                 confirmedEvent = {
