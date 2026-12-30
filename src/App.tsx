@@ -281,12 +281,6 @@ export default function App() {
             </li>
 
             <li className="flex items-center gap-2 pl-3 border-l border-[#2b3a33]">
-              <a
-                href="../index.html"
-                className="text-xs font-medium text-[#8fa098] hover:text-[#64c4a4] transition-colors mr-1"
-              >
-                Portfolio
-              </a>
               <button
                 type="button"
                 onClick={() => setVoiceEnabled((v) => !v)}
@@ -400,14 +394,8 @@ export default function App() {
                 </button>
               </li>
 
-              <li className="pt-2 border-t border-[#2b3a33] flex items-center justify-between">
-                <a
-                  href="../index.html"
-                  className="py-2 text-sm font-medium text-[#8fa098] hover:text-[#64c4a4] transition-colors"
-                >
-                  Portfolio
-                </a>
-                {masteredList.length > 0 && (
+              {masteredList.length > 0 && (
+                <li className="pt-2 border-t border-[#2b3a33]">
                   <button
                     type="button"
                     onClick={() => {
@@ -419,8 +407,8 @@ export default function App() {
                     <RotateCcw className="w-3.5 h-3.5" />
                     Reset Progress
                   </button>
-                )}
-              </li>
+                </li>
+              )}
             </ul>
           </div>
         )}
