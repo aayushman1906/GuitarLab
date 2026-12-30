@@ -1,5 +1,5 @@
 export type LevelId = 'beginner' | 'intermediate' | 'advanced';
-export type ViewId = 'overview' | 'practice' | LevelId | 'mixup' | 'songs' | 'games';
+export type ViewId = 'overview' | 'practice' | LevelId | 'mixup' | 'games';
 
 export interface BarreSpec {
   fret: number;
