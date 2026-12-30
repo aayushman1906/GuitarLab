@@ -1,224 +1,260 @@
 export type SongDifficulty = 'beginner' | 'intermediate';
+export type SongLanguage = 'english' | 'hindi' | 'nepali';
+
+export interface GuideSection {
+  name: string;
+  chords: string[];
+  note?: string;
+}
 
 export interface SongSheet {
   id: string;
   title: string;
   artist: string;
+  language: SongLanguage;
   key: string;
+  capo?: number;
   tempo: number;
   timeSignature: string;
   difficulty: SongDifficulty;
   strumPattern?: string;
   description: string;
-  /** ChordPro-style inline markup: [Am]There is a [C]house */
-  content: string;
+  /** Section-by-section chord progression guide (no copyrighted lyrics) */
+  sections?: GuideSection[];
+  /** Optional user-pasted ChordPro or 2-line sheet (stored locally only) */
+  content?: string;
+  /** Link to view licensed lyrics & chords on Ultimate Guitar */
+  ugUrl?: string;
   isCustom?: boolean;
 }
 
-export const PUBLIC_DOMAIN_SONGS: SongSheet[] = [
+function ugSearchUrl(title: string, artist: string): string {
+  const q = encodeURIComponent(`${title} ${artist}`);
+  return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`;
+}
+
+export const SONG_GUIDES: SongSheet[] = [
+  // ── English Popular Guides ──
   {
-    id: 'house-of-the-rising-sun',
-    title: 'House of the Rising Sun',
-    artist: 'Traditional Folk',
-    key: 'Am',
-    tempo: 118,
-    timeSignature: '6/8',
-    difficulty: 'intermediate',
-    strumPattern: 'Arpeggio: Bass – G – B – e – B – G',
-    description: 'Classic minor folk progression that builds smooth switches into the F barre chord and E7 turnaround.',
-    content: `[Verse 1]
-There [Am]is a [C]house in [D]New Or[F]leans
-They [Am]call the [C]Rising [E7]Sun
-And it's [Am]been the [C]ruin of [D]many a poor [F]boy
-And [Am]God, I [E7]know I'm [Am]one [C]  [D]  [F]  [Am]  [E7]
-
-[Verse 2]
-My [Am]mother [C]was a [D]tailor [F]
-She [Am]sewed my [C]new blue [E7]jeans
-My [Am]father [C]was a [D]gamblin' [F]man
-[Am]Down in [E7]New Or[Am]leans [C]  [D]  [F]  [Am]  [E7]
-
-[Verse 3]
-Now the [Am]only [C]thing a [D]gambler [F]needs
-Is a [Am]suitcase [C]and a [E7]trunk
-And the [Am]only [C]time that [D]he'll be satis[F]fied
-Is [Am]when he's [E7]all a-[Am]drunk [C]  [D]  [F]  [Am]  [E7]
-
-[Verse 4]
-So [Am]mothers, [C]tell your [D]child[F]ren
-Not to [Am]do what [C]I have [E7]done
-Spend your [Am]lives in [C]sin and [D]mise[F]ry
-In the [Am]House of the [E7]Rising [Am]Sun [C]  [D]  [F]  [Am]  [E7]  [Am]`,
-  },
-  {
-    id: 'amazing-grace',
-    title: 'Amazing Grace',
-    artist: 'John Newton / Traditional',
-    key: 'G',
-    tempo: 92,
-    timeSignature: '3/4',
-    difficulty: 'beginner',
-    strumPattern: 'D – D – U  (3/4 waltz)',
-    description: 'Timeless three-chord anthem ideal for practicing relaxed open G, C, D, and Em transitions.',
-    content: `[Verse 1]
-A-[G]mazing grace, how [C]sweet the [G]sound
-That saved a wretch like [D]me
-I [G]once was lost, but [C]now am [G]found
-Was [Em]blind, but [D]now I [G]see
-
-[Verse 2]
-'Twas [G]grace that taught my [C]heart to [G]fear
-And grace my fears re-[D]lieved
-How [G]precious did that [C]grace ap-[G]pear
-The [Em]hour I [D]first be-[G]lieved
-
-[Verse 3]
-Through [G]many dangers, [C]toils and [G]snares
-I have already [D]come
-'Tis [G]grace hath brought me [C]safe thus [G]far
-And [Em]grace will [D]lead me [G]home
-
-[Verse 4]
-When [G]we've been there ten [C]thousand [G]years
-Bright shining as the [D]sun
-We've [G]no less days to [C]sing God's [G]praise
-Than [Em]when we'd [D]first be-[G]gun`,
-  },
-  {
-    id: 'red-river-valley',
-    title: 'Red River Valley',
-    artist: 'Traditional Western',
-    key: 'G',
-    tempo: 96,
-    timeSignature: '4/4',
-    difficulty: 'beginner',
-    strumPattern: 'D – D – U – U – D – U',
-    description: 'Warm campfire standard featuring open G, C, and a gentle D7 resolution.',
-    content: `[Verse 1]
-From this [G]valley they say you are [C]go-[G]ing
-We will miss your bright eyes and sweet [D7]smile
-For they [G]say you are taking the [C]sunshine
-That has [D7]brightened our pathway a-[G]while
-
-[Chorus]
-Come and [G]sit by my side if you [C]love [G]me
-Do not hasten to bid me a-[D7]dieu
-Just re-[G]member the Red River [C]Valley
-And the [D7]one who has loved you so [G]true
-
-[Verse 2]
-For a [G]long time my darling I've [C]wait-[G]ed
-For the words that you never would [D7]say
-Now the [G]last of my hopes has been [C]broken
-For they [D7]tell me you're going a-[G]way
-
-[Chorus]
-Come and [G]sit by my side if you [C]love [G]me
-Do not hasten to bid me a-[D7]dieu
-Just re-[G]member the Red River [C]Valley
-And the [D7]one who has loved you so [G]true`,
-  },
-  {
-    id: 'scarborough-fair',
-    title: 'Scarborough Fair',
-    artist: 'Traditional English Ballad',
-    key: 'Am',
-    tempo: 108,
-    timeSignature: '3/4',
-    difficulty: 'intermediate',
-    strumPattern: 'Gentle fingerpick or D – D – U',
-    description: 'Haunting medieval melody in natural minor/Dorian colors using Am, G, C, Em, and D.',
-    content: `[Verse 1]
-Are you [Am]going to [G]Scarborough [Am]Fair?
-[C]Parsley, [Am]sage, rose-[C]mary and [D]thyme [Am]
-Re-[Am]member [C]me to one who [G]lives there
-For [Am]she once [G]was a true [Em]love of [Am]mine
-
-[Verse 2]
-Tell her to [Am]make me a [G]cambric [Am]shirt
-[C]Parsley, [Am]sage, rose-[C]mary and [D]thyme [Am]
-With-[Am]out any [C]seams or [G]needlework
-Then [Am]she'll be a [G]true love of [Em]mine [Am]
-
-[Verse 3]
-Tell her to [Am]find me an [G]acre of [Am]land
-[C]Parsley, [Am]sage, rose-[C]mary and [D]thyme [Am]
-Be-[Am]tween the salt [C]water and [G]the sea strand
-Then [Am]she'll be a [G]true love of [Em]mine [Am]
-
-[Verse 4]
-Are you [Am]going to [G]Scarborough [Am]Fair?
-[C]Parsley, [Am]sage, rose-[C]mary and [D]thyme [Am]
-Re-[Am]member [C]me to one who [G]lives there
-For [Am]she once [G]was a true [Em]love of [Am]mine`,
-  },
-  {
-    id: 'swing-low-sweet-chariot',
-    title: 'Swing Low, Sweet Chariot',
-    artist: 'Traditional Spiritual',
-    key: 'D',
-    tempo: 88,
+    id: 'en-riptide',
+    title: 'Riptide',
+    artist: 'Vance Joy',
+    language: 'english',
+    key: 'C',
+    capo: 1,
+    tempo: 102,
     timeSignature: '4/4',
     difficulty: 'beginner',
     strumPattern: 'D – D – U – D – U',
-    description: 'Soulful three-chord progression in D major — great practice for the D, G, and A7 triangle.',
-    content: `[Chorus]
-Swing [D]low, sweet [G]chari-[D]ot
-Coming for to carry me [A7]home
-Swing [D]low, sweet [G]chari-[D]ot
-Coming for to [A7]carry me [D]home
-
-[Verse 1]
-I [D]looked over Jordan, and [G]what did I [D]see
-Coming for to carry me [A7]home
-A [D]band of angels [G]coming after [D]me
-Coming for to [A7]carry me [D]home
-
-[Chorus]
-Swing [D]low, sweet [G]chari-[D]ot
-Coming for to carry me [A7]home
-Swing [D]low, sweet [G]chari-[D]ot
-Coming for to [A7]carry me [D]home
-
-[Verse 2]
-If [D]you get there be-[G]fore I [D]do
-Coming for to carry me [A7]home
-Tell [D]all my friends I'm [G]coming [D]too
-Coming for to [A7]carry me [D]home`,
+    description: 'Fast, upbeat three-chord loop — one of the most popular beginner strum-along songs.',
+    sections: [
+      { name: 'Verse', chords: ['Am', 'G', 'C', 'C'], note: 'Quick switch from Am → G into a held C' },
+      { name: 'Pre-Chorus', chords: ['Am', 'G', 'C', 'C'] },
+      { name: 'Chorus', chords: ['Am', 'G', 'C', 'C'], note: 'Accent the upbeat on C' },
+      { name: 'Bridge', chords: ['Am', 'G', 'C', 'F'], note: 'Subtle F color adds lift' },
+    ],
+    ugUrl: ugSearchUrl('Riptide', 'Vance Joy'),
   },
   {
-    id: 'auld-lang-syne',
-    title: 'Auld Lang Syne',
-    artist: 'Robert Burns / Traditional',
+    id: 'en-stand-by-me',
+    title: 'Stand By Me',
+    artist: 'Ben E. King',
+    language: 'english',
     key: 'G',
-    tempo: 94,
+    capo: 2,
+    tempo: 118,
     timeSignature: '4/4',
     difficulty: 'beginner',
     strumPattern: 'D – D – U – U – D – U',
-    description: 'Festive sing-along featuring steady changes between G, D7, C, and Em.',
-    content: `[Verse 1]
-Should [G]old ac-quaintance [D7]be for-got
-And [Em]never brought to [C]mind?
-Should [G]old ac-quaintance [D7]be for-got
-And [Em]days of [C]auld [D7]lang [G]syne?
+    description: 'Timeless soul/pop progression (I – vi – IV – V) that repeats smoothly throughout the entire track.',
+    sections: [
+      { name: 'Intro', chords: ['G', 'G', 'Em', 'Em', 'C', 'D', 'G', 'G'] },
+      { name: 'Verse', chords: ['G', 'G', 'Em', 'Em', 'C', 'D', 'G', 'G'], note: 'Keep steady palm-muted pulse if desired' },
+      { name: 'Chorus', chords: ['G', 'G', 'Em', 'Em', 'C', 'D', 'G', 'G'] },
+    ],
+    ugUrl: ugSearchUrl('Stand By Me', 'Ben E. King'),
+  },
+  {
+    id: 'en-knockin-on-heavens-door',
+    title: "Knockin' on Heaven's Door",
+    artist: 'Bob Dylan',
+    language: 'english',
+    key: 'G',
+    tempo: 69,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – D – U – U – D – U',
+    description: 'Relaxed open-chord ballad alternating between Am and C on the turnaround.',
+    sections: [
+      { name: 'Verse', chords: ['G', 'D', 'Am', 'Am', 'G', 'D', 'C', 'C'], note: 'Slow, ringing acoustic strums' },
+      { name: 'Chorus', chords: ['G', 'D', 'Am', 'Am', 'G', 'D', 'C', 'C'] },
+    ],
+    ugUrl: ugSearchUrl("Knockin' on Heaven's Door", 'Bob Dylan'),
+  },
+  {
+    id: 'en-let-it-be',
+    title: 'Let It Be',
+    artist: 'The Beatles',
+    language: 'english',
+    key: 'C',
+    tempo: 72,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – D – U – U – D – U',
+    description: 'Essential pop ballad progression combining C, G, Am, and the F barre chord.',
+    sections: [
+      { name: 'Verse', chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'C'] },
+      { name: 'Chorus', chords: ['Am', 'G', 'F', 'C', 'C', 'G', 'F', 'C'] },
+    ],
+    ugUrl: ugSearchUrl('Let It Be', 'The Beatles'),
+  },
 
-[Chorus]
-For [G]auld lang [D7]syne, my dear
-For [Em]auld lang [C]syne
-We'll [G]take a cup of [D7]kindness yet
-For [Em]days of [C]auld [D7]lang [G]syne
+  // ── Hindi Popular Guides ──
+  {
+    id: 'hi-tum-hi-ho',
+    title: 'Tum Hi Ho',
+    artist: 'Arijit Singh',
+    language: 'hindi',
+    key: 'Em',
+    capo: 1,
+    tempo: 94,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – UUD – UUD  (or soft arpeggio)',
+    description: 'Emotional Bollywood ballad built around warm minor open chords with a gentle picking feel.',
+    sections: [
+      { name: 'Intro', chords: ['Em', 'Am', 'D', 'G'] },
+      { name: 'Verse', chords: ['Em', 'Am', 'D', 'C', 'Em', 'Am', 'D', 'G'] },
+      { name: 'Chorus', chords: ['Em', 'Am', 'D', 'G', 'C', 'Am', 'D', 'Em'], note: 'Let open strings breathe on Em and Am' },
+    ],
+    ugUrl: ugSearchUrl('Tum Hi Ho', 'Arijit Singh'),
+  },
+  {
+    id: 'hi-channa-mereya',
+    title: 'Channa Mereya',
+    artist: 'Arijit Singh',
+    language: 'hindi',
+    key: 'Am',
+    capo: 2,
+    tempo: 84,
+    timeSignature: '4/4',
+    difficulty: 'intermediate',
+    strumPattern: 'D – D – U – U – D – U',
+    description: 'Iconic modern Hindi melody pairing classic minor-key movement with a dramatic F → E7 pull.',
+    sections: [
+      { name: 'Verse', chords: ['Am', 'F', 'G', 'C', 'Am', 'F', 'G', 'E7'] },
+      { name: 'Chorus', chords: ['Am', 'G', 'F', 'E7', 'Am', 'G', 'F', 'C'], note: 'Emphasize the E7 tension before returning to Am' },
+      { name: 'Bridge', chords: ['F', 'G', 'Am', 'Em', 'F', 'G', 'E7', 'Am'] },
+    ],
+    ugUrl: ugSearchUrl('Channa Mereya', 'Arijit Singh'),
+  },
+  {
+    id: 'hi-ilahi',
+    title: 'Ilahi',
+    artist: 'Arijit Singh',
+    language: 'hindi',
+    key: 'G',
+    capo: 2,
+    tempo: 132,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – U – D – U – D – D – U',
+    description: 'Bright travel anthem with energetic G, D, C, and Em changes — ideal for building right-hand rhythm.',
+    sections: [
+      { name: 'Intro', chords: ['G', 'D', 'Em', 'C'] },
+      { name: 'Verse', chords: ['G', 'D', 'C', 'G', 'G', 'D', 'C', 'D'] },
+      { name: 'Chorus', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'G'] },
+    ],
+    ugUrl: ugSearchUrl('Ilahi', 'Arijit Singh'),
+  },
+  {
+    id: 'hi-tujhe-dekha-toh',
+    title: 'Tujhe Dekha Toh',
+    artist: 'Kumar Sanu & Lata Mangeshkar',
+    language: 'hindi',
+    key: 'C',
+    tempo: 100,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – D – U – D – U',
+    description: 'Evergreen romantic classic using simple, bright open chords in the key of C.',
+    sections: [
+      { name: 'Chorus', chords: ['C', 'F', 'G', 'C', 'Am', 'F', 'G', 'C'] },
+      { name: 'Verse', chords: ['C', 'G', 'F', 'C', 'Am', 'Dm', 'G', 'C'] },
+    ],
+    ugUrl: ugSearchUrl('Tujhe Dekha Toh', 'DDLJ'),
+  },
 
-[Verse 2]
-We [G]two have run a-[D7]bout the slopes
-And [Em]picked the daisies [C]fine
-We've [G]wandered many a [D7]weary foot
-Since [Em]auld [C]lang [D7]syne [G]
-
-[Chorus]
-For [G]auld lang [D7]syne, my dear
-For [Em]auld lang [C]syne
-We'll [G]take a cup of [D7]kindness yet
-For [Em]days of [C]auld [D7]lang [G]syne`,
+  // ── Nepali Popular Guides ──
+  {
+    id: 'ne-resham-firiri',
+    title: 'Resham Firiri',
+    artist: 'Traditional Nepali Folk',
+    language: 'nepali',
+    key: 'G',
+    tempo: 116,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – D – U – D – U  (bouncy folk feel)',
+    description: 'Nepal’s most iconic folk melody — fun, lively 3-chord workout in open G major.',
+    sections: [
+      { name: 'Main Loop', chords: ['G', 'G', 'C', 'G', 'G', 'D', 'C', 'G'], note: 'Accent beats 2 and 4 for the folk groove' },
+      { name: 'Verse', chords: ['G', 'C', 'D', 'G', 'G', 'C', 'D', 'G'] },
+    ],
+    ugUrl: ugSearchUrl('Resham Firiri', 'Nepali'),
+  },
+  {
+    id: 'ne-phulko-aankhama',
+    title: 'Phulko Aankhama',
+    artist: 'Ani Choying Drolma',
+    language: 'nepali',
+    key: 'G',
+    tempo: 86,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'Soft fingerpick or D – D – U – U – D – U',
+    description: 'Peaceful, soulful Nepali classic with gentle G, Em, C, and D chord motion.',
+    sections: [
+      { name: 'Chorus', chords: ['G', 'Em', 'C', 'D', 'G', 'Em', 'D', 'G'] },
+      { name: 'Verse', chords: ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'] },
+    ],
+    ugUrl: ugSearchUrl('Phulko Aankhama', 'Ani Choying Drolma'),
+  },
+  {
+    id: 'ne-chitthi-bhitra',
+    title: 'Chitthi Bhitra',
+    artist: 'Sajjan Raj Vaidya',
+    language: 'nepali',
+    key: 'C',
+    tempo: 96,
+    timeSignature: '4/4',
+    difficulty: 'intermediate',
+    strumPattern: 'D – U – (mute) – D – U – D',
+    description: 'Beloved contemporary Nepali acoustic song blending C, Am, F, and G with gentle dynamics.',
+    sections: [
+      { name: 'Intro', chords: ['C', 'G', 'Am', 'F'] },
+      { name: 'Verse', chords: ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G'] },
+      { name: 'Chorus', chords: ['F', 'G', 'C', 'Am', 'F', 'G', 'C', 'C'], note: 'Build strum volume going into the chorus' },
+    ],
+    ugUrl: ugSearchUrl('Chitthi Bhitra', 'Sajjan Raj Vaidya'),
+  },
+  {
+    id: 'ne-hataarindai-bataasindai',
+    title: 'Hataarindai Bataasindai',
+    artist: 'Sajjan Raj Vaidya',
+    language: 'nepali',
+    key: 'G',
+    tempo: 90,
+    timeSignature: '4/4',
+    difficulty: 'beginner',
+    strumPattern: 'D – D – U – U – D – U',
+    description: 'Warm, singable indie-folk Nepali progression using G, Em, C, and D open shapes.',
+    sections: [
+      { name: 'Intro', chords: ['G', 'Em', 'C', 'D'] },
+      { name: 'Verse', chords: ['G', 'Em', 'C', 'D', 'G', 'Em', 'C', 'D'] },
+      { name: 'Chorus', chords: ['C', 'D', 'G', 'Em', 'C', 'D', 'G', 'G'] },
+    ],
+    ugUrl: ugSearchUrl('Hataarindai Bataasindai', 'Sajjan Raj Vaidya'),
   },
 ];
 
@@ -241,7 +277,7 @@ export function isChordToken(token: string): boolean {
 
 export function isChordOnlyLine(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed || trimmed.startsWith('[') && trimmed.endsWith(']')) return false;
+  if (!trimmed || (trimmed.startsWith('[') && trimmed.endsWith(']'))) return false;
   const tokens = trimmed.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return false;
   const chordCount = tokens.filter(isChordToken).length;
@@ -277,7 +313,6 @@ export type ParsedLine =
   | { type: 'empty' }
   | { type: 'chords-lyrics'; segments: ChordLyricSegment[] };
 
-/** Parse a single ChordPro line like "[Am]There is a [C]house" */
 function parseChordProLine(line: string, transposeSteps: number): ChordLyricSegment[] {
   const segments: ChordLyricSegment[] = [];
   const regex = /\[([^\]]+)\]/g;
@@ -302,7 +337,6 @@ function parseChordProLine(line: string, transposeSteps: number): ChordLyricSegm
   return segments.length > 0 ? segments : [{ lyric: '' }];
 }
 
-/** Pair a chord-only line with the lyric line right below it */
 function pairChordAndLyricLines(
   chordLine: string,
   lyricLine: string,
@@ -330,7 +364,6 @@ function pairChordAndLyricLines(
   return segments;
 }
 
-/** Universal parser: handles ChordPro (`[C]Hello`) AND Ultimate Guitar two-line format */
 export function parseSongContent(content: string, transposeSteps = 0): ParsedLine[] {
   const rawLines = content.replace(/\r\n/g, '\n').split('\n');
   const parsed: ParsedLine[] = [];
@@ -344,14 +377,12 @@ export function parseSongContent(content: string, transposeSteps = 0): ParsedLin
       continue;
     }
 
-    // Section header like [Verse 1], [Chorus], [Bridge]
     const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
     if (sectionMatch && !isChordToken(sectionMatch[1])) {
       parsed.push({ type: 'section', title: sectionMatch[1] });
       continue;
     }
 
-    // Inline ChordPro format
     if (/\[[A-G][#b]?[^\]]*\]/.test(line)) {
       parsed.push({
         type: 'chords-lyrics',
@@ -360,7 +391,6 @@ export function parseSongContent(content: string, transposeSteps = 0): ParsedLin
       continue;
     }
 
-    // Ultimate Guitar two-line format (chord-only line followed by lyric line)
     if (isChordOnlyLine(line)) {
       const nextLine = rawLines[i + 1];
       if (nextLine !== undefined && nextLine.trim() !== '' && !isChordOnlyLine(nextLine) && !/^\[[^\]]+\]$/.test(nextLine.trim())) {
@@ -368,7 +398,7 @@ export function parseSongContent(content: string, transposeSteps = 0): ParsedLin
           type: 'chords-lyrics',
           segments: pairChordAndLyricLines(line, nextLine, transposeSteps),
         });
-        i += 1; // consume paired lyric line
+        i += 1;
       } else {
         parsed.push({
           type: 'chords-lyrics',
@@ -393,5 +423,16 @@ export function extractUniqueChords(lines: ParsedLine[]): string[] {
       }
     }
   }
+  return Array.from(set);
+}
+
+export function extractSongChords(song: SongSheet, transposeSteps = 0): string[] {
+  if (song.content) {
+    return extractUniqueChords(parseSongContent(song.content, transposeSteps));
+  }
+  const set = new Set<string>();
+  song.sections?.forEach((sec) => {
+    sec.chords.forEach((c) => set.add(transposeChord(c, transposeSteps)));
+  });
   return Array.from(set);
 }

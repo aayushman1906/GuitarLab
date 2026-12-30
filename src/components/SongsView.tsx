@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Eye,
   Mic,
   Music,
@@ -17,11 +18,12 @@ import {
 } from 'lucide-react';
 import { CHORD_MAP, type ChordDefinition } from '../data/chords';
 import {
-  PUBLIC_DOMAIN_SONGS,
-  extractUniqueChords,
+  SONG_GUIDES,
+  extractSongChords,
   parseSongContent,
   transposeChord,
   type SongDifficulty,
+  type SongLanguage,
   type SongSheet,
 } from '../data/songs';
 import { playChordPreview } from '../audio/chordSynth';
@@ -49,14 +51,20 @@ function saveCustomSongs(songs: SongSheet[]): void {
   }
 }
 
+const LANGUAGE_META: Record<SongLanguage, { label: string; badge: string }> = {
+  english: { label: 'English', badge: 'bg-[#173028] text-[#64c4a4] border-[#2f6e59]' },
+  hindi: { label: 'Hindi', badge: 'bg-[#2b2117] text-[#f3c078] border-[#6b4a2a]' },
+  nepali: { label: 'Nepali', badge: 'bg-[#2c1f28] text-[#f0b4cc] border-[#6b4a5e]' },
+};
+
 const SAMPLE_IMPORT = `[Verse 1]
-C                G
+G                D
 Paste any song in ChordPro format
-Am               F
+Em               C
 Or chords right above the lyrics!
 
 [Chorus]
-[C]Both styles [G]line up [Am]perfectly [F]here`;
+[G]Both styles [D]line up [Em]perfectly [C]here`;
 
 interface SongsViewProps {
   onPracticeChord: (chord: ChordDefinition, chordList: ChordDefinition[]) => void;
@@ -66,7 +74,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
   const [customSongs, setCustomSongs] = useState<SongSheet[]>(loadCustomSongs);
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'beginner' | 'intermediate' | 'custom'>('all');
+  const [langFilter, setLangFilter] = useState<'all' | SongLanguage | 'custom'>('all');
 
   // Reader state
   const [transpose, setTranspose] = useState(0);
@@ -74,23 +82,29 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
   const [fontSize, setFontSize] = useState(16);
   const [showLyrics, setShowLyrics] = useState(true);
   const [autoScroll, setAutoScroll] = useState(false);
-  const [scrollSpeed, setScrollSpeed] = useState(28); // px/sec
+  const [scrollSpeed, setScrollSpeed] = useState(28);
   const [showDiagrams, setShowDiagrams] = useState(true);
   const [activeChordPopup, setActiveChordPopup] = useState<string | null>(null);
 
-  // Add Song modal state
+  // Progression loop preview player state (for guides)
+  const [playingSection, setPlayingSection] = useState<string | null>(null);
+  const [playingChordIdx, setPlayingChordIdx] = useState<number>(-1);
+  const loopTimerRef = useRef<number | null>(null);
+
+  // Add / Import Song modal state
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newArtist, setNewArtist] = useState('');
-  const [newKey, setNewKey] = useState('C');
-  const [newTempo, setNewTempo] = useState(90);
+  const [newLanguage, setNewLanguage] = useState<SongLanguage>('english');
+  const [newKey, setNewKey] = useState('G');
+  const [newTempo, setNewTempo] = useState(96);
   const [newDifficulty, setNewDifficulty] = useState<SongDifficulty>('beginner');
   const [newContent, setNewContent] = useState(SAMPLE_IMPORT);
 
   const scrollAccumRef = useRef(0);
 
   const allSongs = useMemo(
-    () => [...customSongs, ...PUBLIC_DOMAIN_SONGS],
+    () => [...customSongs, ...SONG_GUIDES],
     [customSongs]
   );
 
@@ -99,17 +113,33 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
     [allSongs, selectedSongId]
   );
 
+  const stopLoop = () => {
+    if (loopTimerRef.current !== null) {
+      window.clearInterval(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+    setPlayingSection(null);
+    setPlayingChordIdx(-1);
+  };
+
   // Reset reader settings when switching songs
   useEffect(() => {
+    stopLoop();
     setTranspose(0);
-    setCapo(0);
+    setCapo(selectedSong?.capo ?? 0);
     setAutoScroll(false);
     setActiveChordPopup(null);
-  }, [selectedSongId]);
+  }, [selectedSongId, selectedSong?.capo]);
 
-  // Smooth auto-scroll via requestAnimationFrame
   useEffect(() => {
-    if (!autoScroll || !selectedSong) return;
+    return () => {
+      if (loopTimerRef.current !== null) window.clearInterval(loopTimerRef.current);
+    };
+  }, []);
+
+  // Smooth auto-scroll for custom sheets with lyrics
+  useEffect(() => {
+    if (!autoScroll || !selectedSong?.content) return;
     let raf = 0;
     let last = performance.now();
     scrollAccumRef.current = 0;
@@ -136,28 +166,87 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
     return () => cancelAnimationFrame(raf);
   }, [autoScroll, scrollSpeed, selectedSong]);
 
+  const startSectionLoop = (sectionName: string, chords: string[], bpm: number) => {
+    if (playingSection === sectionName) {
+      stopLoop();
+      return;
+    }
+    stopLoop();
+    const transposed = chords.map((c) => transposeChord(c, transpose));
+    let idx = 0;
+    setPlayingSection(sectionName);
+    setPlayingChordIdx(0);
+    if (CHORD_MAP[transposed[0]]) playChordPreview(transposed[0]);
+
+    const barMs = Math.max(900, Math.min(2600, Math.round((60000 / Math.max(55, bpm)) * 2)));
+    loopTimerRef.current = window.setInterval(() => {
+      idx = (idx + 1) % transposed.length;
+      setPlayingChordIdx(idx);
+      const next = transposed[idx];
+      if (CHORD_MAP[next]) playChordPreview(next);
+    }, barMs);
+  };
+
+  const openImportForSong = (song?: SongSheet) => {
+    if (song) {
+      setNewTitle(song.title);
+      setNewArtist(song.artist);
+      setNewLanguage(song.language);
+      setNewKey(song.key);
+      setNewTempo(song.tempo);
+      setNewDifficulty(song.difficulty);
+      setNewContent(
+        song.sections
+          ? song.sections
+              .map(
+                (s) =>
+                  `[${s.name}]\n${s.chords.join('        ')}\nPaste lyrics here…`
+              )
+              .join('\n\n')
+          : SAMPLE_IMPORT
+      );
+    } else {
+      setNewTitle('');
+      setNewArtist('');
+      setNewLanguage('english');
+      setNewKey('G');
+      setNewTempo(96);
+      setNewDifficulty('beginner');
+      setNewContent(SAMPLE_IMPORT);
+    }
+    setShowAddModal(true);
+  };
+
   const filteredSongs = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allSongs.filter((s) => {
-      if (filter === 'custom' && !s.isCustom) return false;
-      if ((filter === 'beginner' || filter === 'intermediate') && s.difficulty !== filter) {
+      if (langFilter === 'custom' && !s.isCustom) return false;
+      if (
+        (langFilter === 'english' || langFilter === 'hindi' || langFilter === 'nepali') &&
+        s.language !== langFilter
+      ) {
         return false;
       }
       if (!q) return true;
       return (
         s.title.toLowerCase().includes(q) ||
         s.artist.toLowerCase().includes(q) ||
-        s.key.toLowerCase().includes(q)
+        s.key.toLowerCase().includes(q) ||
+        s.language.toLowerCase().includes(q)
       );
     });
-  }, [allSongs, filter, query]);
+  }, [allSongs, langFilter, query]);
 
   const parsedLines = useMemo(() => {
-    if (!selectedSong) return [];
+    if (!selectedSong?.content) return [];
     return parseSongContent(selectedSong.content, transpose);
   }, [selectedSong, transpose]);
 
-  const uniqueChords = useMemo(() => extractUniqueChords(parsedLines), [parsedLines]);
+  const uniqueChords = useMemo(
+    () => (selectedSong ? extractSongChords(selectedSong, transpose) : []),
+    [selectedSong, transpose]
+  );
+
   const knownChordDefs = useMemo(
     () => uniqueChords.map((c) => CHORD_MAP[c]).filter(Boolean),
     [uniqueChords]
@@ -175,11 +264,12 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
       id: `custom-${Date.now()}`,
       title,
       artist: newArtist.trim() || 'My Song Sheet',
-      key: newKey.trim() || 'C',
-      tempo: Number.isFinite(newTempo) && newTempo > 20 ? newTempo : 90,
+      language: newLanguage,
+      key: newKey.trim() || 'G',
+      tempo: Number.isFinite(newTempo) && newTempo > 20 ? newTempo : 96,
       timeSignature: '4/4',
       difficulty: newDifficulty,
-      description: 'Custom pasted song sheet saved in your browser.',
+      description: 'Personal chord-and-lyric sheet saved locally in your browser.',
       content,
       isCustom: true,
     };
@@ -187,8 +277,6 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
     setCustomSongs(updated);
     saveCustomSongs(updated);
     setShowAddModal(false);
-    setNewTitle('');
-    setNewArtist('');
     setSelectedSongId(song.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -201,19 +289,20 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
     if (selectedSongId === song.id) setSelectedSongId(null);
   };
 
-  const playedKey = selectedSong ? transposeChord(selectedSong.key, transpose) : 'C';
-  const concertKey = selectedSong ? transposeChord(selectedSong.key, transpose + capo) : 'C';
+  const playedKey = selectedSong ? transposeChord(selectedSong.key, transpose) : 'G';
+  const concertKey = selectedSong ? transposeChord(selectedSong.key, transpose + capo) : 'G';
   const popupChordDef = activeChordPopup ? CHORD_MAP[activeChordPopup] : undefined;
 
-  // ── SONG SHEET READER VIEW ──
+  // ── SONG DETAIL VIEW (Guide OR Custom Lyrics Sheet) ──
   if (selectedSong) {
+    const langMeta = LANGUAGE_META[selectedSong.language];
     return (
       <div className="space-y-5 animate-fade-up">
-        {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
+              stopLoop();
               setAutoScroll(false);
               setSelectedSongId(null);
             }}
@@ -223,16 +312,39 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
             Back to Songs
           </button>
 
-          {selectedSong.isCustom && (
-            <button
-              type="button"
-              onClick={() => handleDeleteCustomSong(selectedSong)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2f1618] border border-[#e05252]/50 text-[#fca5a5] hover:bg-[#462124] cursor-pointer transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Delete Song
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {!selectedSong.isCustom && (
+              <button
+                type="button"
+                onClick={() => openImportForSong(selectedSong)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1a2420] border border-[#2b3a33] hover:border-[#64c4a4] text-[#64c4a4] cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Paste Lyrics (Private)
+              </button>
+            )}
+            {selectedSong.ugUrl && (
+              <a
+                href={selectedSong.ugUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#e09145] hover:bg-[#f0a458] text-[#14100a] transition-colors"
+              >
+                Full Lyrics on Ultimate Guitar
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {selectedSong.isCustom && (
+              <button
+                type="button"
+                onClick={() => handleDeleteCustomSong(selectedSong)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2f1618] border border-[#e05252]/50 text-[#fca5a5] hover:bg-[#462124] cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Song Header */}
@@ -240,18 +352,15 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border ${
-                    selectedSong.difficulty === 'beginner'
-                      ? 'bg-[#173028] text-[#64c4a4] border-[#2f6e59]'
-                      : 'bg-[#2b2117] text-[#f3c078] border-[#6b4a2a]'
-                  }`}
-                >
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border ${langMeta.badge}`}>
+                  {langMeta.label}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border bg-[#121916] text-[#c6cfc8] border-[#2b3a33]">
                   {selectedSong.difficulty}
                 </span>
                 {selectedSong.isCustom && (
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#23302a] text-[#e7dfd1] border border-[#3a4d44]">
-                    Custom
+                    Private Sheet
                   </span>
                 )}
               </div>
@@ -263,7 +372,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
 
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="px-3 py-1.5 rounded-xl bg-[#0f1512]/75 border border-[#2b3a33] text-[#c6cfc8]">
-                Key: <strong className="font-mono text-[#f3c078]">{playedKey}</strong>
+                Shapes: <strong className="font-mono text-[#f3c078]">{playedKey}</strong>
                 {capo > 0 && (
                   <span className="text-[#8fa098]"> (sounds {concertKey})</span>
                 )}
@@ -279,13 +388,13 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
 
           {selectedSong.strumPattern && (
             <div className="mt-4 pt-3 border-t border-[#2b3a33] text-xs text-[#c6cfc8]">
-              <span className="text-[#f3c078] font-semibold uppercase tracking-wider mr-2">Strum:</span>
+              <span className="text-[#f3c078] font-semibold uppercase tracking-wider mr-2">Strumming:</span>
               <span className="font-mono">{selectedSong.strumPattern}</span>
             </div>
           )}
         </section>
 
-        {/* Sticky Ultimate Guitar–Style Toolbar */}
+        {/* Sticky Toolbar */}
         <div className="sticky top-[74px] z-30 rounded-2xl bg-[#141c18]/95 backdrop-blur-md border border-[#2b3a33] p-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {/* Transpose */}
@@ -293,7 +402,10 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               <span className="text-[#8fa098] font-semibold mr-1">Transpose</span>
               <button
                 type="button"
-                onClick={() => setTranspose((t) => Math.max(-6, t - 1))}
+                onClick={() => {
+                  stopLoop();
+                  setTranspose((t) => Math.max(-6, t - 1));
+                }}
                 className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
                 aria-label="Transpose down"
               >
@@ -304,7 +416,10 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               </span>
               <button
                 type="button"
-                onClick={() => setTranspose((t) => Math.min(6, t + 1))}
+                onClick={() => {
+                  stopLoop();
+                  setTranspose((t) => Math.min(6, t + 1));
+                }}
                 className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
                 aria-label="Transpose up"
               >
@@ -313,7 +428,10 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               {transpose !== 0 && (
                 <button
                   type="button"
-                  onClick={() => setTranspose(0)}
+                  onClick={() => {
+                    stopLoop();
+                    setTranspose(0);
+                  }}
                   className="ml-0.5 p-1 text-[#8fa098] hover:text-[#f5f1e8] cursor-pointer"
                   title="Reset transpose"
                   aria-label="Reset transpose"
@@ -342,70 +460,71 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               </select>
             </div>
 
-            {/* Font size */}
-            <div className="inline-flex items-center gap-1 bg-[#1a2420] border border-[#2b3a33] rounded-xl px-2 py-1 text-xs">
-              <span className="text-[#8fa098] font-semibold mr-1">Size</span>
-              <button
-                type="button"
-                onClick={() => setFontSize((s) => Math.max(12, s - 2))}
-                className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
-                aria-label="Decrease font size"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize((s) => Math.min(24, s + 2))}
-                className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
-                aria-label="Increase font size"
-              >
-                +
-              </button>
-            </div>
+            {/* Font size (only for lyric sheets) */}
+            {selectedSong.content && (
+              <div className="inline-flex items-center gap-1 bg-[#1a2420] border border-[#2b3a33] rounded-xl px-2 py-1 text-xs">
+                <span className="text-[#8fa098] font-semibold mr-1">Size</span>
+                <button
+                  type="button"
+                  onClick={() => setFontSize((s) => Math.max(12, s - 2))}
+                  className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
+                  aria-label="Decrease font size"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFontSize((s) => Math.min(24, s + 2))}
+                  className="w-6 h-6 rounded-md bg-[#121916] hover:bg-[#23302a] text-[#f5f1e8] font-bold cursor-pointer"
+                  aria-label="Increase font size"
+                >
+                  +
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Lyrics toggle */}
-            <button
-              type="button"
-              onClick={() => setShowLyrics((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                showLyrics
-                  ? 'bg-[#1a2420] border-[#2b3a33] text-[#c6cfc8]'
-                  : 'bg-[#2b2117] border-[#6b4a2a] text-[#f3c078]'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              {showLyrics ? 'Chords + Lyrics' : 'Chords Only'}
-            </button>
-
-            {/* Auto-scroll */}
-            <div className="inline-flex items-center gap-2 bg-[#1a2420] border border-[#2b3a33] rounded-xl p-1">
+          {selectedSong.content && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setAutoScroll((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  autoScroll
-                    ? 'bg-[#e09145] text-[#14100a]'
-                    : 'bg-[#121916] text-[#f5f1e8] hover:bg-[#23302a]'
+                onClick={() => setShowLyrics((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                  showLyrics
+                    ? 'bg-[#1a2420] border-[#2b3a33] text-[#c6cfc8]'
+                    : 'bg-[#2b2117] border-[#6b4a2a] text-[#f3c078]'
                 }`}
               >
-                {autoScroll ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                Auto-Scroll
+                <Eye className="w-3.5 h-3.5" />
+                {showLyrics ? 'Chords + Lyrics' : 'Chords Only'}
               </button>
-              <input
-                type="range"
-                min={10}
-                max={80}
-                step={2}
-                value={scrollSpeed}
-                onChange={(e) => setScrollSpeed(Number(e.target.value))}
-                className="studio-slider w-16 mr-1"
-                aria-label="Auto-scroll speed"
-                title="Auto-scroll speed"
-              />
+
+              <div className="inline-flex items-center gap-2 bg-[#1a2420] border border-[#2b3a33] rounded-xl p-1">
+                <button
+                  type="button"
+                  onClick={() => setAutoScroll((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    autoScroll
+                      ? 'bg-[#e09145] text-[#14100a]'
+                      : 'bg-[#121916] text-[#f5f1e8] hover:bg-[#23302a]'
+                  }`}
+                >
+                  {autoScroll ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  Auto-Scroll
+                </button>
+                <input
+                  type="range"
+                  min={10}
+                  max={80}
+                  step={2}
+                  value={scrollSpeed}
+                  onChange={(e) => setScrollSpeed(Number(e.target.value))}
+                  className="studio-slider w-16 mr-1"
+                  aria-label="Auto-scroll speed"
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Chords Used Strip */}
@@ -413,7 +532,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
           <div className="rounded-2xl bg-[#1a2420] border border-[#2b3a33] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#f3c078]">
-                Chords Used ({uniqueChords.length}) — Tap any chord to view diagram
+                Chords Used ({uniqueChords.length}) — Tap any chord to hear &amp; view diagram
               </span>
               <button
                 type="button"
@@ -425,113 +544,182 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {uniqueChords.map((c) => {
-                const inLibrary = Boolean(CHORD_MAP[c]);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => {
-                      setActiveChordPopup(c);
-                      if (inLibrary) playChordPreview(c);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold border transition-all cursor-pointer ${
-                      activeChordPopup === c
-                        ? 'bg-[#e09145] border-[#f3c078] text-[#14100a]'
-                        : 'bg-[#121916] border-[#2b3a33] text-[#f3c078] hover:border-[#e09145]'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
+              {uniqueChords.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setActiveChordPopup(c);
+                    if (CHORD_MAP[c]) playChordPreview(c);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold border transition-all cursor-pointer ${
+                    activeChordPopup === c
+                      ? 'bg-[#e09145] border-[#f3c078] text-[#14100a]'
+                      : 'bg-[#121916] border-[#2b3a33] text-[#f3c078] hover:border-[#e09145]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Chord-Over-Lyrics Sheet */}
-        <article className="rounded-3xl bg-[#121916] border border-[#2b3a33] p-6 sm:p-10 shadow-xl space-y-1.5 overflow-x-auto">
-          {parsedLines.map((line, lineIdx) => {
-            if (line.type === 'empty') {
-              return <div key={`sp-${lineIdx}`} className="h-4" />;
-            }
-            if (line.type === 'section') {
+        {/* Progression Guide Sections (for popular EN/HI/NE guides) */}
+        {selectedSong.sections && selectedSong.sections.length > 0 && (
+          <section className="rounded-3xl bg-[#121916] border border-[#2b3a33] p-6 sm:p-8 shadow-xl space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#f5f1e8]">
+                  Chord Progression Guide
+                </h2>
+                <p className="text-xs text-[#8fa098] mt-0.5">
+                  Press Play on any section to hear the chords loop in time, or tap a chord to open its diagram.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {selectedSong.sections.map((sec) => {
+                const isPlaying = playingSection === sec.name;
+                return (
+                  <div
+                    key={sec.name}
+                    className="rounded-2xl bg-[#1a2420] border border-[#2b3a33] p-4 sm:p-5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#2b2117] border border-[#6b4a2a] text-[#f3c078] font-mono text-xs font-bold uppercase tracking-wider">
+                          {sec.name}
+                        </span>
+                        {sec.note && (
+                          <span className="ml-2.5 text-xs text-[#c6cfc8]">{sec.note}</span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => startSectionLoop(sec.name, sec.chords, selectedSong.tempo)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                          isPlaying
+                            ? 'bg-[#64c4a4] text-[#0c1f19]'
+                            : 'bg-[#121916] border border-[#2b3a33] hover:border-[#e09145] text-[#f5f1e8]'
+                        }`}
+                      >
+                        {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        {isPlaying ? 'Stop Loop' : 'Hear Loop'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {sec.chords.map((rawChord, cIdx) => {
+                        const chord = transposeChord(rawChord, transpose);
+                        const isBeat = isPlaying && playingChordIdx === cIdx;
+                        return (
+                          <button
+                            key={`${sec.name}-${cIdx}`}
+                            type="button"
+                            onClick={() => {
+                              setActiveChordPopup(chord);
+                              if (CHORD_MAP[chord]) playChordPreview(chord);
+                            }}
+                            className={`py-3.5 px-3 rounded-xl font-mono text-lg font-bold border-2 transition-all cursor-pointer ${
+                              isBeat
+                                ? 'bg-[#e09145] border-[#f3c078] text-[#14100a] scale-[1.03] shadow-[0_0_18px_rgba(224,145,69,0.45)]'
+                                : 'bg-[#121916] border-[#2b3a33] text-[#f5f1e8] hover:border-[#e09145]'
+                            }`}
+                          >
+                            {chord}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Custom Chord-Over-Lyrics Sheet */}
+        {selectedSong.content && (
+          <article className="rounded-3xl bg-[#121916] border border-[#2b3a33] p-6 sm:p-10 shadow-xl space-y-1.5 overflow-x-auto">
+            {parsedLines.map((line, lineIdx) => {
+              if (line.type === 'empty') return <div key={`sp-${lineIdx}`} className="h-4" />;
+              if (line.type === 'section') {
+                return (
+                  <div key={`sec-${lineIdx}`} className="pt-5 first:pt-0 pb-1.5">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#2b2117] border border-[#6b4a2a] text-[#f3c078] font-mono text-xs font-bold uppercase tracking-wider">
+                      {line.title}
+                    </span>
+                  </div>
+                );
+              }
+
+              if (!showLyrics) {
+                const chordsOnly = line.segments.map((s) => s.chord).filter(Boolean) as string[];
+                if (chordsOnly.length === 0) return null;
+                return (
+                  <div key={`co-${lineIdx}`} className="flex flex-wrap items-center gap-2.5 py-1.5">
+                    {chordsOnly.map((c, sIdx) => (
+                      <button
+                        key={`ch-${lineIdx}-${sIdx}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveChordPopup(c);
+                          if (CHORD_MAP[c]) playChordPreview(c);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#1a2420] border border-[#2b3a33] hover:border-[#e09145] font-mono font-bold text-[#f3c078] cursor-pointer transition-colors"
+                        style={{ fontSize: `${Math.max(13, fontSize - 1)}px` }}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                );
+              }
+
               return (
                 <div
-                  key={`sec-${lineIdx}`}
-                  className="pt-5 first:pt-0 pb-1.5"
+                  key={`ln-${lineIdx}`}
+                  className="flex flex-wrap items-end leading-snug py-0.5"
+                  style={{ fontSize: `${fontSize}px` }}
                 >
-                  <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#2b2117] border border-[#6b4a2a] text-[#f3c078] font-mono text-xs font-bold uppercase tracking-wider">
-                    {line.title}
-                  </span>
-                </div>
-              );
-            }
-
-            if (!showLyrics) {
-              const chordsOnly = line.segments.map((s) => s.chord).filter(Boolean) as string[];
-              if (chordsOnly.length === 0) return null;
-              return (
-                <div key={`co-${lineIdx}`} className="flex flex-wrap items-center gap-2.5 py-1.5">
-                  {chordsOnly.map((c, sIdx) => (
-                    <button
-                      key={`ch-${lineIdx}-${sIdx}`}
-                      type="button"
-                      onClick={() => {
-                        setActiveChordPopup(c);
-                        if (CHORD_MAP[c]) playChordPreview(c);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-[#1a2420] border border-[#2b3a33] hover:border-[#e09145] font-mono font-bold text-[#f3c078] cursor-pointer transition-colors"
-                      style={{ fontSize: `${Math.max(13, fontSize - 1)}px` }}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={`ln-${lineIdx}`}
-                className="flex flex-wrap items-end leading-snug py-0.5"
-                style={{ fontSize: `${fontSize}px` }}
-              >
-                {line.segments.map((seg, segIdx) => {
-                  const lyricText = seg.lyric.replace(/ /g, '\u00A0');
-                  return (
-                    <span
-                      key={`sg-${lineIdx}-${segIdx}`}
-                      className="inline-flex flex-col items-start justify-end"
-                    >
-                      {seg.chord ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveChordPopup(seg.chord!);
-                            if (CHORD_MAP[seg.chord!]) playChordPreview(seg.chord!);
-                          }}
-                          className="font-mono font-bold text-[#f3c078] hover:text-[#64c4a4] hover:underline decoration-[#64c4a4] underline-offset-2 pr-2 pb-0.5 cursor-pointer transition-colors text-left leading-none"
-                          style={{ fontSize: `${Math.max(12, Math.round(fontSize * 0.88))}px` }}
-                          title={`Click to see ${seg.chord} chord diagram`}
-                        >
-                          {seg.chord}
-                        </button>
-                      ) : (
-                        <span className="h-[1em] text-[0.88em] leading-none pb-0.5 select-none" aria-hidden="true">
-                          &nbsp;
+                  {line.segments.map((seg, segIdx) => {
+                    const lyricText = seg.lyric.replace(/ /g, '\u00A0');
+                    return (
+                      <span
+                        key={`sg-${lineIdx}-${segIdx}`}
+                        className="inline-flex flex-col items-start justify-end"
+                      >
+                        {seg.chord ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveChordPopup(seg.chord!);
+                              if (CHORD_MAP[seg.chord!]) playChordPreview(seg.chord!);
+                            }}
+                            className="font-mono font-bold text-[#f3c078] hover:text-[#64c4a4] hover:underline decoration-[#64c4a4] underline-offset-2 pr-2 pb-0.5 cursor-pointer transition-colors text-left leading-none"
+                            style={{ fontSize: `${Math.max(12, Math.round(fontSize * 0.88))}px` }}
+                          >
+                            {seg.chord}
+                          </button>
+                        ) : (
+                          <span className="h-[1em] text-[0.88em] leading-none pb-0.5 select-none" aria-hidden="true">
+                            &nbsp;
+                          </span>
+                        )}
+                        <span className="text-[#f5f1e8] whitespace-pre font-sans">
+                          {lyricText || '\u00A0'}
                         </span>
-                      )}
-                      <span className="text-[#f5f1e8] whitespace-pre font-sans">
-                        {lyricText || '\u00A0'}
                       </span>
-                    </span>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </article>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </article>
+        )}
 
         {/* Bottom Chord Diagram Reference Chart */}
         {showDiagrams && knownChordDefs.length > 0 && (
@@ -573,7 +761,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
           </section>
         )}
 
-        {/* Floating Chord Diagram Popup when clicking any chord in the sheet */}
+        {/* Floating Chord Diagram Popup */}
         {activeChordPopup && (
           <div className="fixed bottom-5 right-5 z-50 w-64 rounded-2xl bg-[#1a2420] border-2 border-[#e09145] shadow-2xl p-4 animate-pop-in">
             <div className="flex items-center justify-between mb-2">
@@ -627,7 +815,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               </div>
             ) : (
               <p className="text-xs text-[#c6cfc8] leading-relaxed">
-                This transposed chord ({activeChordPopup}) isn&apos;t in the built-in 45-chord library yet. Try adjusting Transpose or Capo to use familiar open shapes!
+                This transposed chord ({activeChordPopup}) isn&apos;t in the built-in 45-chord library yet. Try adjusting Transpose or Capo for familiar shapes!
               </p>
             )}
           </div>
@@ -651,28 +839,28 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
           <div className="space-y-2 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#173028] border border-[#2f6e59] text-[#64c4a4] text-xs font-bold uppercase tracking-wider">
               <Music className="w-3.5 h-3.5" />
-              Songs &amp; Chord Sheets
+              English · Hindi · Nepali
             </span>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#f5f1e8]">
-              Play Full Songs With Lyrics
+              Popular Song Guides
             </h1>
             <p className="text-sm sm:text-base text-[#c6cfc8] leading-relaxed">
-              Chords aligned directly above lyrics with transpose, capo, auto-scroll, and instant fretboard diagrams — plus paste &amp; save any song sheet of your own.
+              Interactive chord progressions, Capo, BPM, strumming patterns, live audio loops, and Ultimate Guitar links — plus paste any lyrics privately into your browser.
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => openImportForSong()}
             className="btn-shimmer inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#e09145] hover:bg-[#f0a458] text-[#14100a] font-bold text-sm shadow-lg cursor-pointer shrink-0 transition-transform hover:-translate-y-0.5"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            Add Your Own Song
+            Paste Lyrics &amp; Chords
           </button>
         </div>
       </section>
 
-      {/* Search & Filter Bar */}
+      {/* Search & Language Filter Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-[#8fa098] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -680,7 +868,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search songs, artists, or keys…"
+            placeholder="Search song, artist, or key…"
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#1a2420] border border-[#2b3a33] focus:border-[#e09145] text-sm text-[#f5f1e8] placeholder:text-[#8fa098] focus:outline-none"
           />
         </div>
@@ -688,16 +876,17 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
         <div className="flex flex-wrap gap-1.5 bg-[#141c18] border border-[#2b3a33] rounded-2xl p-1">
           {([
             { id: 'all', label: 'All' },
-            { id: 'beginner', label: 'Beginner' },
-            { id: 'intermediate', label: 'Intermediate' },
-            { id: 'custom', label: `Custom (${customSongs.length})` },
+            { id: 'english', label: 'English' },
+            { id: 'hindi', label: 'Hindi' },
+            { id: 'nepali', label: 'Nepali' },
+            { id: 'custom', label: `My Sheets (${customSongs.length})` },
           ] as const).map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setFilter(tab.id)}
+              onClick={() => setLangFilter(tab.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                filter === tab.id
+                langFilter === tab.id
                   ? 'bg-[#e09145] text-[#14100a] font-bold'
                   : 'text-[#c6cfc8] hover:text-[#f5f1e8]'
               }`}
@@ -713,30 +902,31 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
         <div className="rounded-3xl bg-[#1a2420] border border-[#2b3a33] p-10 text-center space-y-3">
           <Music className="w-8 h-8 text-[#8fa098] mx-auto" />
           <p className="text-sm text-[#c6cfc8]">
-            {filter === 'custom'
-              ? 'No custom songs saved yet. Paste any ChordPro or Ultimate Guitar sheet to get started!'
+            {langFilter === 'custom'
+              ? 'No personal lyric sheets saved yet. Click "Paste Lyrics & Chords" to add any song privately in your browser!'
               : 'No songs matched your search.'}
           </p>
-          {filter === 'custom' && (
+          {langFilter === 'custom' && (
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={() => openImportForSong()}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e09145] text-[#14100a] text-xs font-bold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Your First Song
+              Add Your First Sheet
             </button>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredSongs.map((song, idx) => {
-            const chords = extractUniqueChords(parseSongContent(song.content));
+            const chords = extractSongChords(song);
+            const langMeta = LANGUAGE_META[song.language];
             return (
               <SpotlightCard
                 key={song.id}
                 as="button"
-                delayMs={idx * 55}
+                delayMs={idx * 45}
                 spotlightColor={song.isCustom ? 'rgba(100, 196, 164, 0.2)' : 'rgba(243, 192, 120, 0.18)'}
                 onClick={() => {
                   setSelectedSongId(song.id);
@@ -746,19 +936,12 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize border ${
-                        song.isCustom
-                          ? 'bg-[#23302a] text-[#e7dfd1] border-[#3a4d44]'
-                          : song.difficulty === 'beginner'
-                          ? 'bg-[#173028] text-[#64c4a4] border-[#2f6e59]'
-                          : 'bg-[#2b2117] text-[#f3c078] border-[#6b4a2a]'
-                      }`}
-                    >
-                      {song.isCustom ? 'Custom' : song.difficulty}
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${langMeta.badge}`}>
+                      {song.isCustom ? 'My Sheet' : langMeta.label}
                     </span>
-                    <span className="font-mono text-xs text-[#8fa098]">
-                      Key {song.key} · {song.tempo} BPM
+                    <span className="font-mono text-[11px] text-[#8fa098]">
+                      Key {song.key}
+                      {song.capo ? ` · Capo ${song.capo}` : ''} · {song.tempo} BPM
                     </span>
                   </div>
 
@@ -793,7 +976,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
         </div>
       )}
 
-      {/* Add Your Own Song Modal */}
+      {/* Paste Lyrics & Chords Modal */}
       {showAddModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#070b09]/78 backdrop-blur-[4px] overflow-y-auto"
@@ -802,7 +985,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="Add your own song"
+          aria-label="Paste lyrics and chords"
         >
           <form
             onSubmit={handleSaveCustomSong}
@@ -811,10 +994,10 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-display text-2xl font-bold text-[#f5f1e8]">
-                  Add Your Own Song Sheet
+                  Paste Your Own Lyrics &amp; Chords
                 </h2>
                 <p className="text-xs text-[#c6cfc8] mt-0.5">
-                  Supports ChordPro (<code className="text-[#f3c078]">[C]Hello [G]world</code>) or Ultimate Guitar two-line format. Saved locally in your browser.
+                  Supports ChordPro (<code className="text-[#f3c078]">[G]Hello [D]world</code>) or two-line chords-above-lyrics. Stored privately in your browser.
                 </p>
               </div>
               <button
@@ -845,7 +1028,16 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <select
+                value={newLanguage}
+                onChange={(e) => setNewLanguage(e.target.value as SongLanguage)}
+                className="px-3.5 py-2 rounded-xl bg-[#121916] border border-[#2b3a33] focus:border-[#e09145] text-sm text-[#f5f1e8] focus:outline-none"
+              >
+                <option value="english">English</option>
+                <option value="hindi">Hindi</option>
+                <option value="nepali">Nepali</option>
+              </select>
               <input
                 type="text"
                 value={newKey}
@@ -929,7 +1121,7 @@ export function SongsView({ onPracticeChord }: SongsViewProps) {
                 type="submit"
                 className="px-5 py-2 rounded-xl bg-[#e09145] hover:bg-[#f0a458] text-[#14100a] text-xs font-bold cursor-pointer"
               >
-                Save &amp; Open Song
+                Save &amp; Open Sheet
               </button>
             </div>
           </form>
